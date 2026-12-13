@@ -43,7 +43,6 @@ function private.sync()
             else
                 c.status = "offline"
             end
-            c.miss = 0
         end
     end
     private.live = live

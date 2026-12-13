@@ -33,6 +33,7 @@ local LWFUnitMenu = LWFLoader:ImportModule("LWFUnitMenu")
 
 local LONG_AWAY = 60 * 86400
 local NONE = 0
+local NEVER_SEEN = "не в сети, либо не существует"
 
 private.frame = nil
 private.viewer = nil
@@ -67,18 +68,15 @@ local function personView(p, snapSet)
             server = true
         end
     end
-    local main = p.chars[1]
-    local notfound = not onlineChar and LWFStore:Char(main).status == "notfound"
-    local longAway = not onlineChar and not notfound and lastSeen ~= nil and time() - lastSeen > LONG_AWAY
+    local longAway = not onlineChar and lastSeen ~= nil and time() - lastSeen > LONG_AWAY
     return {
         p = p,
         online = onlineChar ~= nil,
-        char = onlineChar or main,
+        char = onlineChar or p.chars[1],
         lastSeen = lastSeen,
         server = server,
-        notfound = notfound,
         longAway = longAway,
-        dim = notfound or longAway,
+        dim = longAway,
         title = LWFStore:Title(p),
     }
 end
@@ -526,10 +524,8 @@ local function paintPerson(b, v)
     else
         b.alts:Hide()
     end
-    if v.notfound or v.longAway then
-        b.tag.text:SetText(v.notfound and "не найден" or "давно не заходил")
-        b.tag.bg.SetColor(v.notfound and "warnBg" or "tagBg")
-        LWFSkin:SetTextColor(b.tag.text, v.notfound and "warnFg" or "tagFg")
+    if v.longAway then
+        b.tag.text:SetText("давно не заходил")
         b.tag:SetWidth(math.floor(b.tag.text:GetStringWidth() + 12.5))
         b.tag:ClearAllPoints()
         b.tag:SetPoint("LEFT", anchor, "RIGHT", 6, 0)
@@ -546,7 +542,7 @@ local function paintPerson(b, v)
         elseif LWFStore:Char(v.char).status == nil and isMine() and not v.server then
             status = "проверка..."
         else
-            status = v.lastSeen and ("не в сети · " .. LWFLib:Ago(v.lastSeen)) or "не в сети"
+            status = v.lastSeen and ("не в сети · " .. LWFLib:Ago(v.lastSeen)) or (v.server and "не в сети" or NEVER_SEEN)
         end
         local note = p.note and ("|cff8a8a8f · " .. p.note .. "|r") or ""
         b.line:SetText(status .. note)
@@ -574,7 +570,8 @@ local function paintAlt(b, it)
     local r, g, bl = classColor(c)
     b.name:SetTextColor(r, g, bl, 1)
     b.level:SetText(info.level and tostring(info.level) or "")
-    b.zone:SetText(online and (info.zone or "в сети") or (info.lastSeen and LWFLib:Ago(info.lastSeen) or "не в сети"))
+    local server = isMine() and LWFServer:IsServer(c) or not isMine() and it.v.server
+    b.zone:SetText(online and (info.zone or "в сети") or (info.lastSeen and LWFLib:Ago(info.lastSeen) or (server and "не в сети" or NEVER_SEEN)))
     b.v1:ClearAllPoints()
     b.v1:SetPoint("TOPLEFT", 16, 0)
     b.v1:SetHeight(it.last and LWFSkin:Size("alt") / 2 or LWFSkin:Size("alt"))

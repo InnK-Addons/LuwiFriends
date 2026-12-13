@@ -70,7 +70,7 @@ local function onWhoUpdate()
             break
         end
     end
-    finish(found or false)
+    if found then finish(found) end
 end
 
 function LWFWho:Initialize()

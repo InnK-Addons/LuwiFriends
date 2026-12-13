@@ -21,8 +21,7 @@ local LWFDebug = LWFLoader:ImportModule("LWFDebug")
 
 local PREFIX = "LWF"
 local SILENCE = 2
-local HIDE_WINDOW = 5
-local MISSES_TO_NOTFOUND = 2
+local HIDE_WINDOW = 1
 
 local NOT_FOUND = ERR_CHAT_PLAYER_NOT_FOUND_S
     and "^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
@@ -41,15 +40,12 @@ local function setStatus(name, status, info)
     c.checked = time()
     if status == "online" then
         c.lastSeen = time()
-        c.miss = 0
         if info then
             if info.class then c.class = info.class end
             if info.level and info.level > 0 then c.level = info.level end
             if info.zone then c.zone = info.zone end
             c.guild = info.guild ~= "" and info.guild or nil
         end
-    elseif status == "offline" then
-        c.miss = 0
     end
     c.status = status
     if old ~= status or status == "online" then
@@ -59,13 +55,7 @@ end
 
 local function checkSilent(name)
     LWFWho:Query(name, function(info)
-        if info then
-            setStatus(name, "online", info)
-        elseif info == false then
-            local c = LWFStore:Char(name)
-            c.miss = (c.miss or 0) + 1
-            if c.miss >= MISSES_TO_NOTFOUND then setStatus(name, "notfound") end
-        end
+        if info then setStatus(name, "online", info) end
     end)
 end
 
@@ -146,7 +136,8 @@ function LWFPresence:Initialize()
     for _, p in ipairs(LWFStore:People(me)) do
         for _, c in ipairs(p.chars) do
             local info = LWFStore:Char(c)
-            if info.status ~= "notfound" then info.status = nil end
+            info.status = nil
+            info.miss = nil
         end
     end
     ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", filter)
