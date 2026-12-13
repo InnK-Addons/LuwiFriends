@@ -37,6 +37,8 @@ function LWFSlash:HandleCommand(input)
         LWFConfig:Open()
     elseif cmd == "add" then
         LWFWindow:OpenAdd(rest ~= "" and rest or nil)
+    elseif cmd == "move" then
+        LWFLoader:ImportModule("LWFNotify"):ToggleMover()
     elseif cmd == "legacy" then
         LWFLegacy:ShowWindow()
     elseif cmd == "minimap" then
@@ -71,6 +73,7 @@ function LWFSlash:PrintHelp()
     LWF:Print("|cff00ff00/lwf add Имя|r - добавить друга")
     LWF:Print("|cff00ff00/lwf config|r - настройки")
     LWF:Print("|cff00ff00/lwf minimap|r / |cff00ff00/lwf minimap hide|r - кнопка на миникарте")
+    LWF:Print("|cff00ff00/lwf move|r - передвинуть всплывашки")
     LWF:Print("|cff00ff00/lwf legacy|r - показать окошко про Dragonflight UI")
     LWF:Print("|cff00ff00/lwf debug|r, |cff00ff00log|r, |cff00ff00dump [N]|r, |cff00ff00clear|r - отладка")
     LWF:Print("|cff00ff00/lwf version|r - версия аддона")

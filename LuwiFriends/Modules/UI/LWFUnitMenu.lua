@@ -14,6 +14,12 @@ local function insert(which)
     for _, v in ipairs(list) do
         if v == BUTTON then return end
     end
+    for i, v in ipairs(list) do
+        if v == "WHISPER" then
+            table.insert(list, i + 1, BUTTON)
+            return
+        end
+    end
     local at = #list + 1
     for _, anchor in ipairs(ANCHORS) do
         for i, v in ipairs(list) do

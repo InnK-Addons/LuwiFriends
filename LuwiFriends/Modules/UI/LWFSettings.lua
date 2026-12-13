@@ -159,6 +159,9 @@ local SECTIONS = {
             { title = "Вместо всплывашки Sirus", desc = "Серверные друзья тоже показываются этой всплывашкой, а стандартная выключается", make = function(p)
                 return LWFSkin:Switch(p, getter("notify.replaceSirus"), set("notify.replaceSirus"))
             end },
+            { title = "Место на экране", desc = "Рамку можно перетащить мышью, как в ElvUI", make = function(p)
+                return LWFSkin:Button(p, "Переместить", "button", function() LWFNotify:ToggleMover() end)
+            end },
             { title = "Пример", desc = "Показать, как выглядит", make = function(p)
                 return LWFSkin:Button(p, "Показать", "button", function() LWFNotify:Example() end)
             end },

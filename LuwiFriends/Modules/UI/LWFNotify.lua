@@ -113,6 +113,73 @@ function LWFNotify:Toast(data)
     t:Show()
 end
 
+local DEFAULT_POS = { point = "BOTTOMRIGHT", x = -24, y = 240 }
+
+local function placeAnchor(pos)
+    local a = anchor()
+    a:ClearAllPoints()
+    a:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", pos.x or DEFAULT_POS.x, pos.y or DEFAULT_POS.y)
+end
+
+local function savePos(m)
+    local pos = {
+        point = "BOTTOMRIGHT",
+        x = math.floor(m:GetRight() - UIParent:GetRight() + .5),
+        y = math.floor(m:GetBottom() + .5),
+    }
+    LWFConfig:UpdateProfileConfig("notify.toastPos", pos)
+    placeAnchor(pos)
+end
+
+local function createMover()
+    local m = CreateFrame("Button", "LWFToastMover", UIParent)
+    m:SetSize(300, 124)
+    m:SetFrameStrata("DIALOG")
+    m:SetClampedToScreen(true)
+    m:SetMovable(true)
+    m:EnableMouse(true)
+    m:RegisterForDrag("LeftButton")
+    m:RegisterForClicks("RightButtonUp")
+    m:Hide()
+    LWFSkin:Fill(m, "BACKGROUND", 8, { 0, 0, 0, .35 }, -2)
+    LWFSkin:Fill(m, "BORDER", 8, "accent")
+    LWFSkin:Fill(m, "ARTWORK", 7, { .125, .125, .141, .88 }, 1)
+    LWFSkin:Fill(m, "ARTWORK", 7, "accentSoft", 1)
+    local title = LWFSkin:Text(m, "title", "Всплывашки LuwiFriends")
+    title:SetPoint("TOP", 0, -22)
+    local hint = LWFSkin:Text(m, "sub", "Перетащите мышью. ПКМ или Esc - готово")
+    hint:SetPoint("TOP", title, "BOTTOM", 0, -6)
+    local done = LWFSkin:Button(m, "Готово", "buttonPrimary", function() m:Hide() end)
+    done:SetPoint("BOTTOMRIGHT", -12, 12)
+    local reset = LWFSkin:Button(m, "Сброс", "button", function()
+        LWFConfig:UpdateProfileConfig("notify.toastPos", nil)
+        placeAnchor(DEFAULT_POS)
+        m:ClearAllPoints()
+        m:SetPoint("BOTTOMRIGHT", anchor(), "BOTTOMRIGHT", 0, 0)
+    end)
+    reset:SetPoint("RIGHT", done, "LEFT", -8, 0)
+    m:SetScript("OnDragStart", m.StartMoving)
+    m:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        savePos(self)
+    end)
+    m:SetScript("OnClick", function(self) self:Hide() end)
+    tinsert(UISpecialFrames, m:GetName())
+    private.mover = m
+    return m
+end
+
+function LWFNotify:ToggleMover()
+    local m = private.mover or createMover()
+    if m:IsShown() then
+        m:Hide()
+        return
+    end
+    m:ClearAllPoints()
+    m:SetPoint("BOTTOMRIGHT", anchor(), "BOTTOMRIGHT", 0, 0)
+    m:Show()
+end
+
 function LWFNotify:Example()
     local me = UnitName("player")
     local _, class = UnitClass("player")
@@ -174,6 +241,7 @@ function LWFNotify:Initialize()
     LWFMessageBus.shared:RegisterRepeating("ServerPresenceChanged", onServerPresence)
     LWFMessageBus.shared:RegisterRepeating("ConfigChanged", function(path)
         if path == nil or path == "notify.replaceSirus" then LWFNotify:ApplySirusToast() end
+        if path == nil and private.anchor then placeAnchor(LWFConfig:GetProfileConfig("notify.toastPos") or DEFAULT_POS) end
     end)
     self:ApplySirusToast()
 end
