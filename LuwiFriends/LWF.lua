@@ -35,6 +35,8 @@ local LWFTrash = LWFLoader:ImportModule("LWFTrash")
 local LWFUnitMenu = LWFLoader:ImportModule("LWFUnitMenu")
 ---@type LWFFriendsHook
 local LWFFriendsHook = LWFLoader:ImportModule("LWFFriendsHook")
+---@type LWFSettings
+local LWFSettings = LWFLoader:ImportModule("LWFSettings")
 
 ---@param module table
 ---@param method string
@@ -71,6 +73,7 @@ function LWF:OnEnable()
     start(LWFTrash, "Initialize")
     start(LWFUnitMenu, "Initialize")
     start(LWFFriendsHook, "Initialize")
+    start(LWFSettings, "Initialize")
 end
 
 function LWF:OnDisable()

@@ -34,30 +34,15 @@ local function ensureFrame()
 end
 
 local function input(parent, field, onEnter)
-    local box = CreateFrame("Frame", nil, parent)
-    box:SetHeight(LWFSkin:Size("control"))
-    LWFSkin:Box(box, "input")
-    local e = CreateFrame("EditBox", nil, box)
-    e:SetPoint("TOPLEFT", 10, 0)
-    e:SetPoint("BOTTOMRIGHT", -10, 0)
-    e:SetAutoFocus(false)
-    local skin = LWFSkin:Get()
-    e:SetFont(skin.fonts.regular, skin.text.body.size, "")
-    local c = LWFSkin:Color("text")
-    e:SetTextColor(c[1], c[2], c[3], 1)
-    e:SetMaxLetters(field.maxLetters or 120)
-    e:SetText(field.value or "")
-    local ph = LWFSkin:Text(box, "faint", field.placeholder or "")
-    ph:SetPoint("LEFT", 10, 0)
-    local function updatePh() ph:SetShown(e:GetText() == "") end
-    e:SetScript("OnTextChanged", updatePh)
-    e:SetScript("OnEscapePressed", function() LWFDialog:Close() end)
-    e:SetScript("OnEnterPressed", onEnter)
-    updatePh()
-    box.edit = e
-    return box, function() return e:GetText() end
+    local box = LWFSkin:Input(parent, {
+        placeholder = field.placeholder,
+        maxLetters = field.maxLetters,
+        value = field.value,
+        onEnter = onEnter,
+        onEscape = function() LWFDialog:Close() end,
+    })
+    return box, function() return box.edit:GetText() end
 end
-
 local function choice(parent, field)
     local row = CreateFrame("Frame", nil, parent)
     row:SetHeight(LWFSkin:Size("control"))

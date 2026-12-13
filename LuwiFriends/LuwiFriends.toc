@@ -2,7 +2,7 @@
 ## Title: |cffc3a6ffLuwi|r|cffffffffFriends|r
 ## Notes: Список друзей без ограничения в 50 человек
 ## Author: |cfff50e5fNastyaLove|r
-## Version: 0.2.0
+## Version: 0.3.0
 ## Dependencies: !InnK-Libs
 ## SavedVariables: LWFConfigDB, LWFDataDB
 ## X-InnK: 1
@@ -35,6 +35,7 @@ Modules\Model\LWFPresence.lua
 # UI
 Modules\UI\LWFMenu.lua
 Modules\UI\LWFDialog.lua
+Modules\UI\LWFSettings.lua
 Modules\UI\LWFTrash.lua
 Modules\UI\LWFWindow.lua
 Modules\UI\LWFNotify.lua

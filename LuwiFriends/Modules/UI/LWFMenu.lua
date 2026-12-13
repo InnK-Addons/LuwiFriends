@@ -101,11 +101,13 @@ end
 ---@param level number
 ---@param items LWFMenuItem[]
 ---@param anchor table|nil
-function LWFMenu:OpenLevel(level, items, anchor)
+---@param below table|nil
+function LWFMenu:OpenLevel(level, items, anchor, below)
     local m = private.levels[level] or makeLevel(level)
     for _, b in ipairs(m.items) do b:Hide() end
     for _, s in ipairs(m.seps) do s:Hide() end
     local y, nItem, nSep, width = -PAD, 0, 0, LWFSkin:Size("menuWidth")
+    if below then width = math.max(below:GetWidth() + 2 * PAD - 4, 160) end
     local itemH = LWFSkin:Size("menuItem")
     for _, item in ipairs(items) do
         if item.separator then
@@ -160,6 +162,8 @@ function LWFMenu:OpenLevel(level, items, anchor)
     m:ClearAllPoints()
     if anchor then
         m:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 6, PAD)
+    elseif below then
+        m:SetPoint("TOPLEFT", below, "BOTTOMLEFT", -PAD + 2, -2)
     else
         local scale = UIParent:GetEffectiveScale()
         local x, cy = GetCursorPosition()
@@ -169,10 +173,11 @@ function LWFMenu:OpenLevel(level, items, anchor)
 end
 
 ---@param items LWFMenuItem[]
-function LWFMenu:Open(items)
+---@param below table|nil
+function LWFMenu:Open(items, below)
     self:Close()
     ensureCatcher():Show()
-    self:OpenLevel(1, items)
+    self:OpenLevel(1, items, nil, below)
 end
 
 function LWFMenu:Close()

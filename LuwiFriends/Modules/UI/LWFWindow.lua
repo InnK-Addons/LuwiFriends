@@ -26,6 +26,8 @@ local LWFDialog = LWFLoader:ImportModule("LWFDialog")
 local LWFTrash = LWFLoader:ImportModule("LWFTrash")
 ---@type LWFFriendsHook
 local LWFFriendsHook = LWFLoader:ImportModule("LWFFriendsHook")
+---@type LWFSettings
+local LWFSettings = LWFLoader:ImportModule("LWFSettings")
 
 local LONG_AWAY = 60 * 86400
 local NONE = 0
@@ -602,7 +604,7 @@ end
 
 function LWFWindow:Refresh()
     local f = private.frame
-    if not f or not f:IsShown() then return end
+    if not f or not f:IsShown() or private.settings then return end
     private.pending = false
     private.used = {}
     for _, pool in pairs(private.pools) do
@@ -708,14 +710,23 @@ local function create()
     tinsert(UISpecialFrames, f:GetName())
     LWFSkin:Box(f, "window")
 
-    local title = LWFSkin:Text(f, "title", LWFLib.Title)
+    f:SetScale(LWFConfig:GetProfileConfig("window.scale") or 1)
+    local title = LWFSkin:Text(f, "title")
+    LWFSkin:SetTitle(title)
     title:SetPoint("LEFT", f, "TOPLEFT", 15, -25)
+    f.title = title
 
     local bw = LWFSkin:Size("iconButtonW")
     local close = LWFSkin:IconButton(f, "close", nil, function() f:Hide() end, "Закрыть")
     close:SetPoint("TOPRIGHT", -9, -11)
+    local gear = LWFSkin:IconButton(f, "gear", nil, function() LWFWindow:ShowSettings(true) end, "Настройки")
+    gear:SetPoint("RIGHT", close, "LEFT", -(37 - bw), 0)
+    local back = LWFSkin:IconButton(f, "back", nil, function() LWFWindow:ShowSettings(false) end, "Назад к списку")
+    back:SetPoint("TOPLEFT", 9, -11)
+    back:Hide()
+    f.back = back
     local std = LWFSkin:IconButton(f, "win", nil, function() LWFFriendsHook:OpenStandard() end, "Стандартное окно друзей")
-    std:SetPoint("RIGHT", close, "LEFT", -(37 - bw), 0)
+    std:SetPoint("RIGHT", gear, "LEFT", -(37 - bw), 0)
     local trash = LWFSkin:IconButton(f, "del", nil, function() LWFTrash:Toggle(f) end, "Недавно удалённые")
     trash:SetPoint("RIGHT", std, "LEFT", -(37 - bw), 0)
     local add = LWFSkin:IconButton(f, "add", nil, function() LWFWindow:OpenAdd() end, "Добавить друга")
@@ -739,33 +750,23 @@ local function create()
     LWFSkin:Icon(dd, "down", LWFSkin:Size("chevron"), { 1, 1, 1, .7 }):SetPoint("RIGHT", -10, 0)
     dd:SetScript("OnClick", function() LWFMenu:Open(viewerMenu()) end)
 
-    local sb = CreateFrame("Frame", nil, f)
+    local sb = LWFSkin:Input(f, {
+        icon = "search",
+        placeholder = "Имя, твинк или заметка",
+        maxLetters = 40,
+        onChange = function(text)
+            private.search = text
+            private.scroll = 0
+            scheduleRefresh()
+        end,
+        onEscape = function(edit)
+            edit:SetText("")
+            edit:ClearFocus()
+        end,
+    })
     sb:SetPoint("TOPLEFT", dd, "TOPRIGHT", 8, 0)
     sb:SetPoint("RIGHT", -13, 0)
-    sb:SetHeight(LWFSkin:Size("control"))
-    LWFSkin:Box(sb, "input")
-    LWFSkin:Icon(sb, "search", LWFSkin:Size("icon"), { 1, 1, 1, .5 }):SetPoint("LEFT", 10, 0)
-    local ph = LWFSkin:Text(sb, "faint", "Имя, твинк или заметка")
-    ph:SetPoint("LEFT", 29, 0)
-    local edit = CreateFrame("EditBox", nil, sb)
-    edit:SetPoint("TOPLEFT", 29, 0)
-    edit:SetPoint("BOTTOMRIGHT", -8, 0)
-    edit:SetAutoFocus(false)
-    local skin = LWFSkin:Get()
-    edit:SetFont(skin.fonts.regular, skin.text.body.size, "")
-    edit:SetTextColor(1, 1, 1, 1)
-    edit:SetScript("OnEscapePressed", function(self)
-        self:SetText("")
-        self:ClearFocus()
-    end)
-    edit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    edit:SetScript("OnTextChanged", function(self)
-        private.search = self:GetText() or ""
-        ph:SetShown(private.search == "")
-        private.scroll = 0
-        scheduleRefresh()
-    end)
-    f.search = edit
+    f.search = sb.edit
 
     local body = CreateFrame("Frame", nil, f)
     body:SetPoint("TOPLEFT", 1, -LWFSkin:Size("tools"))
@@ -821,6 +822,23 @@ local function create()
     end)
     f.check = check
 
+    local page = CreateFrame("Frame", nil, f)
+    page:SetPoint("TOPLEFT", 1, -LWFSkin:Size("header"))
+    page:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
+    page:SetWidth(LWFSkin:Size("windowWidth") - 2)
+    local pbg = page:CreateTexture(nil, "BACKGROUND")
+    pbg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    local pc = LWFSkin:Color("bodyBg")
+    pbg:SetVertexColor(pc[1], pc[2], pc[3], pc[4])
+    pbg:SetAllPoints()
+    local ptop = LWFSkin:Line(page, "divider", "BORDER")
+    ptop:SetPoint("TOPLEFT")
+    ptop:SetPoint("TOPRIGHT")
+    page:Hide()
+    LWFSettings:Attach(page)
+    f.page = page
+    f.listParts = { add, trash, std, gear, dd, sb, body }
+
     f:SetScript("OnShow", function()
         private.viewer = private.viewer or me()
         LWFWindow:Refresh()
@@ -829,6 +847,7 @@ local function create()
         f.search:ClearFocus()
         LWFMenu:Close()
         LWFTrash:Hide()
+        if private.settings then LWFWindow:ShowSettings(false) end
     end)
     private.frame = f
     return f
@@ -839,6 +858,41 @@ function LWFWindow:Initialize()
     for _, msg in ipairs({ "DataChanged", "PresenceChanged", "ServerListChanged" }) do
         LWFMessageBus.shared:RegisterRepeating(msg, scheduleRefresh)
     end
+    LWFMessageBus.shared:RegisterRepeating("ConfigChanged", function(path)
+        if private.frame and (path == nil or path == "window.scale") then
+            private.frame:SetScale(LWFConfig:GetProfileConfig("window.scale") or 1)
+        end
+    end)
+end
+
+---@param on boolean
+function LWFWindow:ShowSettings(on)
+    local f = private.frame or create()
+    private.settings = on and true or nil
+    for _, part in ipairs(f.listParts) do part:SetShown(not on) end
+    f.back:SetShown(on)
+    f.title:ClearAllPoints()
+    f.title:SetPoint("LEFT", f, "TOPLEFT", on and 46 or 15, -25)
+    LWFSkin:SetTitle(f.title, on and "   |cff9a9a9eНастройки|r" or nil)
+    LWFTrash:Hide()
+    LWFMenu:Close()
+    if on then
+        f.search:ClearFocus()
+        f.page:Show()
+        LWFSettings:Show()
+        f.footLeft:SetText("LuwiFriends " .. LWFLib:GetAddonVersionString())
+        f.footRight:SetText("Сохраняется сразу")
+        f.footRight:Show()
+        f.check:Hide()
+    else
+        f.page:Hide()
+        if f:IsShown() then self:Refresh() end
+    end
+end
+
+function LWFWindow:OpenSettings()
+    self:Show()
+    self:ShowSettings(true)
 end
 
 function LWFWindow:Show()

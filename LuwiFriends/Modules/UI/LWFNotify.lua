@@ -1,5 +1,6 @@
 ---@class LWFNotify
 local LWFNotify = LWFLoader:CreateModule("LWFNotify")
+local private = LWFNotify.private
 
 ---@type LWFStore
 local LWFStore = LWFLoader:ImportModule("LWFStore")
@@ -12,25 +13,169 @@ local LWFSkin = LWFLoader:ImportModule("LWFSkin")
 ---@type LWFMessageBus
 local LWFMessageBus = LWFLoader:ImportModule("LWFMessageBus")
 
+local MAX = 4
+local GAP = 8
+local SLIDE = 24
+local SIRUS_CVAR = "toastShowSocial"
+
+private.active = {}
+private.anchor = nil
+
+local function anchor()
+    if private.anchor then return private.anchor end
+    local a = CreateFrame("Frame", "LWFToastAnchor", UIParent)
+    a:SetSize(300, 10)
+    a:SetFrameStrata("HIGH")
+    local pos = LWFConfig:GetProfileConfig("notify.toastPos") or {}
+    a:SetPoint(pos.point or "BOTTOMRIGHT", UIParent, pos.point or "BOTTOMRIGHT", pos.x or -24, pos.y or 240)
+    private.anchor = a
+    return a
+end
+
+local function layout()
+    local y = 0
+    for i = #private.active, 1, -1 do
+        local t = private.active[i]
+        t.targetY = y
+        y = y + t:GetHeight() + GAP
+    end
+end
+
+local function remove(t)
+    for i, x in ipairs(private.active) do
+        if x == t then
+            table.remove(private.active, i)
+            break
+        end
+    end
+    t:Hide()
+    layout()
+end
+
+local function fadeOut(t)
+    if t.leaving then return end
+    t.leaving = true
+    local start = GetTime()
+    t:SetScript("OnUpdate", function(self)
+        local p = math.min(1, (GetTime() - start) / .25)
+        self:SetAlpha(1 - p)
+        if p >= 1 then
+            self:SetScript("OnUpdate", nil)
+            remove(self)
+        end
+    end)
+end
+
+---@param data table
+function LWFNotify:Toast(data)
+    local style = LWFConfig:GetProfileConfig("notify.toast")
+    if not style or style == "off" then return end
+    local skin = LWFSkin:Get()
+    local builder = skin.toasts and (skin.toasts[style] or skin.toasts.card)
+    if not builder then return end
+    local t = CreateFrame("Button", nil, anchor())
+    t:SetFrameStrata("HIGH")
+    t:RegisterForClicks("RightButtonUp")
+    t:SetScript("OnClick", fadeOut)
+    local actions = {
+        whisper = function() ChatFrame_SendTell(data.char) end,
+        invite = function() InviteUnit(data.char) end,
+        close = function() fadeOut(t) end,
+    }
+    local ok, res = pcall(builder, LWFSkin, t, data, actions)
+    if not ok then
+        t:Hide()
+        geterrorhandler()(res)
+        return
+    end
+    local duration = res and res.duration or 5
+    local lifeFn = res and res.life
+    table.insert(private.active, t)
+    while #private.active > MAX do
+        table.remove(private.active, 1):Hide()
+    end
+    t:SetAlpha(0)
+    layout()
+    local born, left, last = GetTime(), duration, GetTime()
+    t:SetScript("OnUpdate", function(self)
+        local now = GetTime()
+        local dt = now - last
+        last = now
+        local p = math.min(1, (now - born) / .22)
+        local ease = 1 - (1 - p) * (1 - p)
+        self:SetAlpha(ease)
+        self:ClearAllPoints()
+        self:SetPoint("BOTTOMRIGHT", anchor(), "BOTTOMRIGHT", -SLIDE * (1 - ease), self.targetY or 0)
+        if not MouseIsOver(self) then left = left - dt end
+        if lifeFn then lifeFn(math.max(0, left / duration)) end
+        if left <= 0 then fadeOut(self) end
+    end)
+    t:Show()
+end
+
+function LWFNotify:Example()
+    local me = UnitName("player")
+    local _, class = UnitClass("player")
+    self:Toast({ char = me, title = me, class = class, online = true, zone = GetRealZoneText() })
+    C_Timer:After(.5, function()
+        self:Toast({ char = me, title = me, class = class, online = false })
+    end)
+end
+
+local function dataFor(name, status)
+    local p = LWFStore:FindByChar(name, LWFStore:Me())
+    local c = LWFStore:Char(name)
+    return {
+        char = name,
+        title = p and LWFStore:Title(p) or name,
+        class = c.class,
+        online = status == "online",
+        zone = c.zone,
+    }, p
+end
+
 local function onPresence(name, status, old)
     if not old or old == status or LWFServer:IsServer(name) then return end
     if status ~= "online" and status ~= "offline" then return end
     if old ~= "online" and status ~= "online" then return end
-    local p = LWFStore:FindByChar(name, LWFStore:Me())
+    local data, p = dataFor(name, status)
     if not p then return end
     if LWFConfig:GetProfileConfig("notify.chat") then
-        local title = LWFStore:Title(p)
-        local who = "|Hplayer:" .. name .. "|h[" .. name .. "]|h" .. (title ~= name and (" (" .. title .. ")") or "")
+        local who = "|Hplayer:" .. name .. "|h[" .. name .. "]|h" .. (data.title ~= name and (" (" .. data.title .. ")") or "")
         local text = status == "online" and (who .. " входит в игру.") or (who .. " выходит из игры.")
         DEFAULT_CHAT_FRAME:AddMessage("|c" .. LWFSkin:AccentHex() .. "[LuwiFriends]|r " .. text, 1, 1, 0)
     end
+    LWFNotify:Toast(data)
     if status == "online" and LWFConfig:GetProfileConfig("notify.sound") then
         pcall(PlaySound, "FriendJoinGame")
     end
 end
 
+local function onServerPresence(name, status)
+    if not LWFConfig:GetProfileConfig("notify.replaceSirus") then return end
+    LWFNotify:Toast((dataFor(name, status)))
+end
+
+function LWFNotify:ApplySirusToast()
+    if not GetCVar(SIRUS_CVAR) then return end
+    local replace = LWFConfig:GetProfileConfig("notify.replaceSirus")
+    local saved = LWFConfig:GetGlobalConfig("sirusToastSaved")
+    if replace then
+        if saved == nil then LWFConfig:UpdateGlobalConfig("sirusToastSaved", GetCVar(SIRUS_CVAR)) end
+        SetCVar(SIRUS_CVAR, "0")
+    elseif saved ~= nil then
+        SetCVar(SIRUS_CVAR, saved)
+        LWFConfig:UpdateGlobalConfig("sirusToastSaved", nil)
+    end
+end
+
 function LWFNotify:Initialize()
     LWFMessageBus.shared:RegisterRepeating("PresenceChanged", onPresence)
+    LWFMessageBus.shared:RegisterRepeating("ServerPresenceChanged", onServerPresence)
+    LWFMessageBus.shared:RegisterRepeating("ConfigChanged", function(path)
+        if path == nil or path == "notify.replaceSirus" then LWFNotify:ApplySirusToast() end
+    end)
+    self:ApplySirusToast()
 end
 
 return LWFNotify

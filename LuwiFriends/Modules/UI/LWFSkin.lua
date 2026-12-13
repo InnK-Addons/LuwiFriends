@@ -12,6 +12,35 @@ local MISSING = { 1, 0, 1, 1 }
 
 private.skins = {}
 private.order = {}
+private.tracked = setmetatable({}, { __mode = "k" })
+
+local function isAccent(role)
+    return type(role) == "string" and (role == "accent" or role == "accentSoft")
+end
+
+---@param obj table
+---@param fn function|nil
+function LWFSkin:Track(obj, fn)
+    private.tracked[obj] = fn
+end
+
+function LWFSkin:RefreshAccent()
+    for obj, fn in pairs(private.tracked) do
+        local ok, err = pcall(fn, obj)
+        if not ok then geterrorhandler()(err) end
+    end
+end
+
+local function trackVertex(tex, role)
+    if isAccent(role) then
+        LWFSkin:Track(tex, function(t)
+            local c = LWFSkin:Color(role)
+            t:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        end)
+    else
+        LWFSkin:Track(tex, nil)
+    end
+end
 
 ---@param id string
 ---@param skin table
@@ -73,6 +102,7 @@ function LWFSkin:Fill(parent, layer, r, color, inset, dy)
         local t = parent:CreateTexture(nil, layer)
         t:SetTexture(file)
         t:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        trackVertex(t, color)
         parts[#parts + 1] = t
         return t
     end
@@ -96,7 +126,10 @@ function LWFSkin:Fill(parent, layer, r, color, inset, dy)
     function handle.SetShown(shown) if shown then handle.Show() else handle.Hide() end end
     function handle.SetColor(nc)
         local cc = type(nc) == "string" and LWFSkin:Color(nc) or nc
-        for _, p in ipairs(parts) do p:SetVertexColor(cc[1], cc[2], cc[3], cc[4] or 1) end
+        for _, p in ipairs(parts) do
+            p:SetVertexColor(cc[1], cc[2], cc[3], cc[4] or 1)
+            trackVertex(p, nc)
+        end
     end
     return handle
 end
@@ -127,6 +160,7 @@ function LWFSkin:Box(frame, kind)
         line:SetTexture(WHITE)
         local c = self:Color("accent")
         line:SetVertexColor(c[1], c[2], c[3], 1)
+        trackVertex(line, "accent")
         line:SetHeight(1)
         line:SetPoint("BOTTOMLEFT", radius - 1, 0)
         line:SetPoint("BOTTOMRIGHT", -(radius - 1), 0)
@@ -145,8 +179,7 @@ function LWFSkin:Text(parent, role, text, layer)
     local spec = skin.text[role] or skin.text.body
     local f = parent:CreateFontString(nil, layer or "OVERLAY")
     f:SetFont(skin.fonts[spec.font or "regular"], spec.size, spec.flags or "")
-    local c = self:Color(spec.color or "text")
-    f:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+    self:SetTextColor(f, spec.color or "text")
     f:SetShadowOffset(0, 0)
     f:SetJustifyH("LEFT")
     if text then f:SetText(text) end
@@ -158,6 +191,24 @@ end
 function LWFSkin:SetTextColor(fs, role)
     local c = self:Color(role)
     fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+    if isAccent(role) then
+        self:Track(fs, function(o)
+            local cc = LWFSkin:Color(role)
+            o:SetTextColor(cc[1], cc[2], cc[3], cc[4] or 1)
+        end)
+    else
+        self:Track(fs, nil)
+    end
+end
+
+---@param fs table
+---@param suffix string|nil
+function LWFSkin:SetTitle(fs, suffix)
+    local function apply(o)
+        o:SetText("|c" .. LWFSkin:AccentHex() .. "Luwi|rFriends" .. (suffix or ""))
+    end
+    apply(fs)
+    self:Track(fs, apply)
 end
 
 ---@param parent table
@@ -175,6 +226,7 @@ function LWFSkin:Icon(parent, key, size, role)
     t:SetSize(size, size)
     local c = type(role) == "table" and role or self:Color(role or "icon")
     t:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+    trackVertex(t, role)
     return t
 end
 
@@ -295,6 +347,428 @@ function LWFSkin:Pill(parent, text, bgRole, fgRole)
     p.bg = self:Fill(p, "ARTWORK", self:Get().radius.pill, bgRole)
     p.text = t
     return p
+end
+
+local function animate(frame, duration, step, done)
+    local t0 = GetTime()
+    frame:SetScript("OnUpdate", function(self)
+        local p = math.min(1, (GetTime() - t0) / duration)
+        step(1 - (1 - p) * (1 - p))
+        if p >= 1 then
+            self:SetScript("OnUpdate", nil)
+            if done then done() end
+        end
+    end)
+end
+
+---@param parent table
+---@param opts table
+---@return table
+function LWFSkin:Input(parent, opts)
+    opts = opts or {}
+    local r = self:Get().boxes.input.radius
+    local box = CreateFrame("Button", nil, parent)
+    box:SetHeight(self:Size("control"))
+    self:Fill(box, "BORDER", r, "inputBorder")
+    local fill = self:Fill(box, "ARTWORK", r - 1, "inputBg", 1)
+    local rest = self:Line(box, "inputLine")
+    rest:SetPoint("BOTTOMLEFT", r - 1, 0)
+    rest:SetPoint("BOTTOMRIGHT", -(r - 1), 0)
+    local focusLine = box:CreateTexture(nil, "OVERLAY")
+    focusLine:SetTexture(WHITE)
+    trackVertex(focusLine, "accent")
+    local ac = self:Color("accent")
+    focusLine:SetVertexColor(ac[1], ac[2], ac[3], 1)
+    focusLine:SetHeight(2)
+    focusLine:SetPoint("BOTTOM", 0, 0)
+    focusLine:SetWidth(1)
+    focusLine:Hide()
+    local left = 10
+    if opts.icon then
+        box.icon = self:Icon(box, opts.icon, self:Size("icon"), { 1, 1, 1, .5 })
+        box.icon:SetPoint("LEFT", 10, 0)
+        left = 29
+    end
+    local e = CreateFrame("EditBox", nil, box)
+    e:SetPoint("TOPLEFT", left, 0)
+    e:SetPoint("BOTTOMRIGHT", -26, 0)
+    e:SetAutoFocus(false)
+    local skin = self:Get()
+    e:SetFont(skin.fonts.regular, skin.text.body.size, "")
+    local tc = self:Color("text")
+    e:SetTextColor(tc[1], tc[2], tc[3], 1)
+    e:SetMaxLetters(opts.maxLetters or 120)
+    local ph = self:Text(box, "faint", opts.placeholder or "")
+    ph:SetPoint("LEFT", left, 0)
+    local clear = CreateFrame("Button", nil, box)
+    clear:SetSize(20, 20)
+    clear:SetPoint("RIGHT", -5, 0)
+    local chl = self:Fill(clear, "BACKGROUND", 4, "btnHover")
+    chl.Hide()
+    self:Icon(clear, "close", 9, { 1, 1, 1, .7 }):SetPoint("CENTER")
+    clear:SetScript("OnEnter", chl.Show)
+    clear:SetScript("OnLeave", chl.Hide)
+    clear:SetScript("OnClick", function()
+        e:SetText("")
+        e:SetFocus()
+    end)
+    clear:Hide()
+    local focused, hovered = false, false
+    local function paint()
+        fill.SetColor(focused and "inputFocusBg" or (hovered and "inputHoverBg" or "inputBg"))
+    end
+    box:SetScript("OnEnter", function() hovered = true paint() end)
+    box:SetScript("OnLeave", function() hovered = false paint() end)
+    box:SetScript("OnClick", function() e:SetFocus() end)
+    e:SetScript("OnEditFocusGained", function()
+        focused = true
+        paint()
+        local full = box:GetWidth() - 2 * (r - 1)
+        focusLine:SetWidth(1)
+        focusLine:Show()
+        rest:Hide()
+        animate(box, .18, function(p) focusLine:SetWidth(math.max(1, full * p)) end)
+    end)
+    e:SetScript("OnEditFocusLost", function()
+        focused = false
+        paint()
+        local full = focusLine:GetWidth()
+        animate(box, .12, function(p) focusLine:SetWidth(math.max(1, full * (1 - p))) end, function()
+            focusLine:Hide()
+            rest:Show()
+        end)
+    end)
+    e:SetScript("OnTextChanged", function(self)
+        local text = self:GetText() or ""
+        ph:SetShown(text == "")
+        clear:SetShown(text ~= "")
+        if opts.onChange then opts.onChange(text) end
+    end)
+    e:SetScript("OnEscapePressed", function(self)
+        if opts.onEscape then opts.onEscape(self) else self:ClearFocus() end
+    end)
+    e:SetScript("OnEnterPressed", function(self)
+        if opts.onEnter then opts.onEnter(self) else self:ClearFocus() end
+    end)
+    if opts.value then e:SetText(opts.value) end
+    box.edit = e
+    return box
+end
+
+---@param parent table
+---@param get fun(): boolean
+---@param set fun(v: boolean)
+---@return table
+function LWFSkin:Switch(parent, get, set)
+    local w, h, k = self:Size("switchW"), self:Size("switchH"), self:Size("knob")
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    local border = self:Fill(b, "BORDER", h / 2, "switchBorder")
+    local inner = self:Fill(b, "ARTWORK", h / 2 - 1, "cardFill", 1)
+    local knob = b:CreateTexture(nil, "OVERLAY")
+    knob:SetTexture(self:Get().textures.circle)
+    knob:SetSize(k, k)
+    local pos, size = 4, k
+    local function place()
+        knob:ClearAllPoints()
+        knob:SetSize(size, size)
+        knob:SetPoint("CENTER", b, "LEFT", pos + k / 2, 0)
+    end
+    local function paint(on, anim)
+        border.SetColor(on and "accent" or "switchBorder")
+        inner.SetColor(on and "accent" or "cardFill")
+        local c = LWFSkin:Color(on and "onAccent" or "knobOff")
+        knob:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        local target = on and (w - 4 - k) or 4
+        if anim then
+            local from = pos
+            animate(b, .15, function(p)
+                pos = from + (target - from) * p
+                place()
+            end)
+        else
+            pos = target
+            place()
+        end
+    end
+    b:SetScript("OnEnter", function() size = k + 2 place() end)
+    b:SetScript("OnLeave", function() size = k place() end)
+    b:SetScript("OnClick", function()
+        local v = not get()
+        set(v)
+        paint(v, true)
+    end)
+    function b.Refresh() paint(get() and true or false) end
+    b.Refresh()
+    return b
+end
+
+---@param parent table
+---@param options table[]
+---@param get fun(): any
+---@param set fun(v: any)
+---@return table
+function LWFSkin:Segment(parent, options, get, set)
+    local h = self:Size("segment")
+    local box = CreateFrame("Frame", nil, parent)
+    box:SetHeight(h)
+    self:Fill(box, "BACKGROUND", 8, "segBg")
+    local buttons, x = {}, 2
+    for i, o in ipairs(options) do
+        local b = CreateFrame("Button", nil, box)
+        b.value = o.value
+        b.on = self:Fill(b, "ARTWORK", 6, "accent")
+        b.hl = self:Fill(b, "BORDER", 6, "btnHover")
+        b.hl.Hide()
+        b.text = self:Text(b, "segment", o.text)
+        b.text:SetPoint("CENTER", 0, 0)
+        b:SetSize(math.floor(b.text:GetStringWidth() + (o.pad or 22) + .5), h - 4)
+        b:SetPoint("LEFT", box, "LEFT", x, 0)
+        x = x + b:GetWidth() + 2
+        b:SetScript("OnEnter", function(self) if get() ~= self.value then self.hl.Show() end end)
+        b:SetScript("OnLeave", function(self) self.hl.Hide() end)
+        b:SetScript("OnClick", function(self)
+            set(self.value)
+            self.hl.Hide()
+            box.Refresh()
+        end)
+        buttons[i] = b
+    end
+    box:SetWidth(x)
+    function box.Refresh()
+        local v = get()
+        local skin = LWFSkin:Get()
+        for _, b in ipairs(buttons) do
+            local on = b.value == v
+            b.on.SetShown(on)
+            local spec = skin.text[on and "segmentOn" or "segment"]
+            b.text:SetFont(skin.fonts[spec.font], spec.size, "")
+            LWFSkin:SetTextColor(b.text, spec.color)
+        end
+    end
+    box.Refresh()
+    return box
+end
+
+---@param parent table
+---@param spec table
+---@return table
+function LWFSkin:Slider(parent, spec)
+    local width, th = spec.width or self:Size("slider"), self:Size("thumb")
+    local box = CreateFrame("Frame", nil, parent)
+    box:SetHeight(th)
+    local label = self:Text(box, "value")
+    label:SetJustifyH("RIGHT")
+    local area = CreateFrame("Button", nil, box)
+    area:SetSize(width, th)
+    area:SetPoint("RIGHT", 0, 0)
+    label:SetPoint("RIGHT", area, "LEFT", -10, 0)
+    local track = CreateFrame("Frame", nil, area)
+    track:SetHeight(4)
+    track:SetPoint("LEFT", 0, 0)
+    track:SetPoint("RIGHT", 0, 0)
+    self:Fill(track, "BACKGROUND", 2, "sliderTrack")
+    local fillF = CreateFrame("Frame", nil, area)
+    fillF:SetHeight(4)
+    fillF:SetPoint("LEFT", 0, 0)
+    self:Fill(fillF, "ARTWORK", 2, "accent")
+    local thumb = CreateFrame("Button", nil, area)
+    thumb:SetSize(th, th)
+    thumb:SetFrameLevel(area:GetFrameLevel() + 3)
+    local circle = self:Get().textures.circle
+    local ring = thumb:CreateTexture(nil, "BACKGROUND")
+    ring:SetTexture(circle)
+    ring:SetAllPoints()
+    local rc = self:Color("thumbRing")
+    ring:SetVertexColor(rc[1], rc[2], rc[3], 1)
+    local bg = thumb:CreateTexture(nil, "BORDER")
+    bg:SetTexture(circle)
+    bg:SetSize(th - 2, th - 2)
+    bg:SetPoint("CENTER")
+    local tb = self:Color("thumbBg")
+    bg:SetVertexColor(tb[1], tb[2], tb[3], 1)
+    local dot = thumb:CreateTexture(nil, "ARTWORK")
+    dot:SetTexture(circle)
+    dot:SetSize(10, 10)
+    dot:SetPoint("CENTER")
+    local ac = self:Color("accent")
+    dot:SetVertexColor(ac[1], ac[2], ac[3], 1)
+    trackVertex(dot, "accent")
+    local value = spec.get()
+    local function frac(v) return (v - spec.min) / (spec.max - spec.min) end
+    local function paint()
+        local p = math.max(0, math.min(1, frac(value)))
+        fillF:SetWidth(math.max(1, width * p))
+        thumb:ClearAllPoints()
+        thumb:SetPoint("CENTER", area, "LEFT", width * p, 0)
+        label:SetText(spec.format and spec.format(value) or tostring(value))
+    end
+    local function fromCursor()
+        local scale = area:GetEffectiveScale()
+        local x = GetCursorPosition() / scale - area:GetLeft()
+        local v = spec.min + (spec.max - spec.min) * math.max(0, math.min(1, x / width))
+        v = math.floor(v / spec.step + .5) * spec.step
+        return math.max(spec.min, math.min(spec.max, v))
+    end
+    local dragging = false
+    local function startDrag()
+        dragging = true
+        area:SetScript("OnUpdate", function()
+            local v = fromCursor()
+            if v ~= value then
+                value = v
+                paint()
+            end
+        end)
+    end
+    local function stopDrag()
+        if not dragging then return end
+        dragging = false
+        area:SetScript("OnUpdate", nil)
+        spec.set(value)
+    end
+    thumb:SetScript("OnMouseDown", startDrag)
+    thumb:SetScript("OnMouseUp", stopDrag)
+    area:SetScript("OnMouseDown", function()
+        value = fromCursor()
+        paint()
+        startDrag()
+    end)
+    area:SetScript("OnMouseUp", stopDrag)
+    thumb:SetScript("OnEnter", function() dot:SetSize(12, 12) end)
+    thumb:SetScript("OnLeave", function() if not dragging then dot:SetSize(10, 10) end end)
+    box:SetWidth(width + 54)
+    function box.Refresh()
+        value = spec.get()
+        paint()
+    end
+    paint()
+    return box
+end
+
+---@param parent table
+---@param width number
+---@param getText fun(): string
+---@param getItems fun(): table[]
+---@return table
+function LWFSkin:Dropdown(parent, width, getText, getItems)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width, self:Size("control"))
+    self:Box(b, "dropdown")
+    local hl = self:Fill(b, "OVERLAY", 4, { 1, 1, 1, .04 })
+    hl.Hide()
+    local label = self:Text(b, "body")
+    label:SetPoint("LEFT", 10, 0)
+    label:SetPoint("RIGHT", -24, 0)
+    self:Icon(b, "down", self:Size("chevron"), "iconFaint"):SetPoint("RIGHT", -10, 0)
+    b:SetScript("OnEnter", hl.Show)
+    b:SetScript("OnLeave", hl.Hide)
+    b:SetScript("OnClick", function(self)
+        LWFLoader:ImportModule("LWFMenu"):Open(getItems(), self)
+    end)
+    function b.Refresh() label:SetText(getText()) end
+    b.Refresh()
+    return b
+end
+
+---@param parent table
+---@param colors string[]
+---@param get fun(): string
+---@param set fun(hex: string)
+---@param onCustom function
+---@return table
+function LWFSkin:Swatches(parent, colors, get, set, onCustom)
+    local s = self:Size("swatch")
+    local box = CreateFrame("Frame", nil, parent)
+    box:SetHeight(s + 8)
+    local circle = self:Get().textures.circle
+    local items = {}
+    local x = 4
+    local function add(hex)
+        local b = CreateFrame("Button", nil, box)
+        b:SetSize(s + 8, s + 8)
+        b:SetPoint("LEFT", x - 4, 0)
+        b.ring = b:CreateTexture(nil, "BACKGROUND")
+        b.ring:SetTexture(circle)
+        b.ring:SetSize(s + 8, s + 8)
+        b.ring:SetPoint("CENTER")
+        b.gap = b:CreateTexture(nil, "BORDER")
+        b.gap:SetTexture(circle)
+        b.gap:SetSize(s + 4, s + 4)
+        b.gap:SetPoint("CENTER")
+        local gc = LWFSkin:Color("swatchGap")
+        b.gap:SetVertexColor(gc[1], gc[2], gc[3], gc[4])
+        b.dot = b:CreateTexture(nil, "ARTWORK")
+        b.dot:SetSize(s, s)
+        b.dot:SetPoint("CENTER")
+        if hex then
+            b.dot:SetTexture(circle)
+            local r, g, bb = LWFLib:HexToRGBA(hex)
+            b.dot:SetVertexColor(r, g, bb, 1)
+            b.hex = hex
+            b:SetScript("OnClick", function()
+                set(hex)
+                box.Refresh()
+            end)
+        else
+            b.dot:SetTexture(LWFSkin:Get().textures.rainbow)
+            b:SetScript("OnClick", onCustom)
+        end
+        x = x + s + 10
+        items[#items + 1] = b
+    end
+    for _, hex in ipairs(colors) do add(hex) end
+    add(nil)
+    box:SetWidth(x - 6)
+    function box.Refresh()
+        local cur = (get() or ""):sub(-6):lower()
+        for _, b in ipairs(items) do
+            local on = b.hex and b.hex:sub(-6):lower() == cur
+            b.ring:SetShown(on and true or false)
+            b.gap:SetShown(on and true or false)
+        end
+    end
+    box.Refresh()
+    return box
+end
+
+---@param parent table
+---@return table
+function LWFSkin:Scroll(parent)
+    local scroll = CreateFrame("ScrollFrame", nil, parent)
+    scroll:SetAllPoints()
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(10, 10)
+    scroll:SetScrollChild(child)
+    scroll:EnableMouseWheel(true)
+    local thumb = CreateFrame("Frame", nil, parent)
+    thumb:SetWidth(4)
+    thumb:SetFrameLevel(scroll:GetFrameLevel() + 5)
+    self:Fill(thumb, "OVERLAY", 2, { 1, 1, 1, .22 })
+    thumb:Hide()
+    local api = { scroll = scroll, child = child, value = 0 }
+    function api.Update()
+        local viewH, total = scroll:GetHeight(), child:GetHeight()
+        if total <= viewH + 1 then
+            thumb:Hide()
+            return
+        end
+        local h = math.max(24, viewH * viewH / total)
+        local pos = api.value / (total - viewH)
+        thumb:SetHeight(h)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -2, -pos * (viewH - h))
+        thumb:Show()
+    end
+    function api.Set(v)
+        local maxScroll = math.max(0, child:GetHeight() - scroll:GetHeight())
+        api.value = math.max(0, math.min(maxScroll, v))
+        scroll:SetVerticalScroll(api.value)
+        api.Update()
+    end
+    scroll:SetScript("OnMouseWheel", function(_, delta) api.Set(api.value - delta * 45) end)
+    scroll:SetScript("OnSizeChanged", function(_, w) child:SetWidth(w) end)
+    return api
 end
 
 return LWFSkin

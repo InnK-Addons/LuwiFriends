@@ -24,8 +24,12 @@ function LWFConfigDefaults:Load()
             notify = {
                 chat = true,
                 sound = false,
+                toast = "card",
+                replaceSirus = true,
+                toastPos = { point = "BOTTOMRIGHT", x = -24, y = 240 },
             },
             window = {
+                scale = 1,
                 point = "CENTER",
                 x = -170,
                 y = 20,

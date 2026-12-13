@@ -22,12 +22,16 @@ private.synced = false
 
 function private.sync()
     local me = LWFStore:Me()
-    local live, list = {}, {}
+    local live, list, changes = {}, {}, {}
     for i = 1, GetNumFriends() do
         local name, level, class, area, connected, _, note = GetFriendInfo(i)
         if name and name ~= "" then
             local token = LWFLib:ClassToken(class)
             live[name] = { connected = connected and true or false, level = level, class = token, area = area, note = note }
+            local before = private.live[name]
+            if private.synced and before and before.connected ~= live[name].connected then
+                changes[#changes + 1] = { name, connected and "online" or "offline" }
+            end
             list[#list + 1] = { name = name, note = note, class = token, level = level }
             local c = LWFStore:Char(name)
             if token then c.class = token end
@@ -59,6 +63,9 @@ function private.sync()
     LWFDebug:Log("SYSTEM", "server sync: " .. LWFLib:Count(live) .. " friends, added " .. added)
     LWFMessageBus.shared:Fire("ServerListChanged")
     LWFMessageBus.shared:Fire("DataChanged")
+    for _, ch in ipairs(changes) do
+        LWFMessageBus.shared:Fire("ServerPresenceChanged", ch[1], ch[2])
+    end
 end
 
 function LWFServer:Initialize()
