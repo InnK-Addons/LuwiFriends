@@ -55,7 +55,11 @@ end
 
 local function checkSilent(name)
     LWFWho:Query(name, function(info)
-        if info then setStatus(name, "online", info) end
+        if info then
+            setStatus(name, "online", info)
+        elseif LWFStore:Char(name).status == nil then
+            setStatus(name, "offline")
+        end
     end)
 end
 
