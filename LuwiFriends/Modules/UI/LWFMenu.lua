@@ -154,6 +154,9 @@ function LWFMenu:OpenLevel(level, items, anchor, below)
             b.right:SetShown(item.right ~= nil and not item.sub and not item.check)
             b.chev:SetShown(item.sub ~= nil)
             b.mark:SetShown(item.check and true or false)
+            local left = item.title and 10 or (item.icon and 34 or 12)
+            local right = (item.sub or item.check) and 42 or (item.right and (b.right:GetStringWidth() + 26) or 14)
+            width = math.max(width, math.ceil(left + b.text:GetStringWidth() + right + 2 * PAD))
             b:Show()
             y = y - itemH
         end
