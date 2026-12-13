@@ -233,6 +233,7 @@ end
 ---@param dst LWFPerson
 function LWFStore:Merge(src, dst)
     for _, c in ipairs(src.chars) do dst.chars[#dst.chars + 1] = c end
+    if not dst.title and src.title then dst.title = src.title end
     if not dst.note and src.note then dst.note = src.note end
     if not dst.group and src.group then dst.group = src.group end
     dst.expanded = true

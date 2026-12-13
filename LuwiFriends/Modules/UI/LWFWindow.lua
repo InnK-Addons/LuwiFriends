@@ -237,7 +237,7 @@ local function altSub(v)
         { text = "Это твинк...", icon = "people", onClick = function()
             local options = {}
             for _, o in ipairs(LWFStore:People(p.owner or me())) do
-                if o ~= p then options[#options + 1] = { value = o.id, text = LWFStore:Title(o) } end
+                if o ~= p and o.owner == p.owner then options[#options + 1] = { value = o.id, text = LWFStore:Title(o) } end
             end
             if #options == 0 then
                 LWFDialog:Info("Больше в списке никого нет.")
