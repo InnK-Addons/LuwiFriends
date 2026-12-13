@@ -79,7 +79,7 @@ function LWFNotify:Toast(data)
     t:SetScript("OnClick", fadeOut)
     local actions = {
         whisper = function() ChatFrame_SendTell(data.char) end,
-        invite = function() InviteUnit(data.char) end,
+        invite = function() pcall(InviteUnit, data.char) end,
         close = function() fadeOut(t) end,
     }
     local ok, res = pcall(builder, LWFSkin, t, data, actions)

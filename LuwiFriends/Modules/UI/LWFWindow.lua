@@ -158,7 +158,7 @@ local function build()
 end
 
 local function whisper(name) ChatFrame_SendTell(name) end
-local function invite(name) InviteUnit(name) end
+local function invite(name) pcall(InviteUnit, name) end
 
 function LWFWindow:OpenAdd(name)
     local groups = { { value = NONE, text = "Без группы" } }

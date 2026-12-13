@@ -23,7 +23,7 @@ end
 local function restore()
     if private.restoreEvent and FriendsFrame then FriendsFrame:RegisterEvent("WHO_LIST_UPDATE") end
     private.restoreEvent = false
-    SetWhoToUI(userWhoOpen() and 1 or 0)
+    pcall(SetWhoToUI, userWhoOpen() and 1 or 0)
 end
 
 local function finish(info)
@@ -48,8 +48,8 @@ function private.pump()
         FriendsFrame:UnregisterEvent("WHO_LIST_UPDATE")
         private.restoreEvent = true
     end
-    SetWhoToUI(1)
-    SendWho(q.name)
+    pcall(SetWhoToUI, 1)
+    pcall(SendWho, q.name)
     C_Timer:After(TIMEOUT, function()
         if private.busy == q then
             LWFDebug:Log("SYSTEM", "who timeout: " .. q.name)
@@ -89,8 +89,8 @@ end
 
 ---@param name string
 function LWFWho:ShowInChat(name)
-    SetWhoToUI(0)
-    SendWho(name)
+    pcall(SetWhoToUI, 0)
+    pcall(SendWho, name)
 end
 
 return LWFWho

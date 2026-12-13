@@ -70,9 +70,9 @@ end
 function LWFServer:Initialize()
     LWFEventHandler:Subscribe("FRIENDLIST_UPDATE", private.sync)
     LWFEventHandler:Subscribe("PLAYER_ENTERING_WORLD", function()
-        ShowFriends()
+        pcall(ShowFriends)
     end)
-    ShowFriends()
+    pcall(ShowFriends)
 end
 
 ---@param name string
@@ -107,7 +107,7 @@ end
 function LWFServer:SetNote(p, note)
     LWFStore:SetNote(p, note)
     for _, c in ipairs(self:ServerChars(p)) do
-        SetFriendNotes(c, note or "")
+        pcall(SetFriendNotes, c, note or "")
     end
 end
 
@@ -116,14 +116,13 @@ end
 function LWFServer:Add(name)
     if private.live[name] then return true end
     if GetNumFriends() >= MAX_FRIENDS then return false, "full" end
-    AddFriend(name)
-    return true
+    return (pcall(AddFriend, name))
 end
 
 ---@param p LWFPerson
 function LWFServer:RemovePerson(p)
     for _, c in ipairs(self:ServerChars(p)) do
-        RemoveFriend(c)
+        pcall(RemoveFriend, c)
     end
 end
 

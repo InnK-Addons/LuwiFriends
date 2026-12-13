@@ -61,7 +61,7 @@ end
 
 local function ping(name)
     private.pending[name] = GetTime()
-    SendAddonMessage(PREFIX, "p", "WHISPER", name)
+    pcall(SendAddonMessage, PREFIX, "p", "WHISPER", name)
 end
 
 local function rebuildTargets()
