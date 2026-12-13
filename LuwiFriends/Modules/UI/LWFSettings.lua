@@ -107,11 +107,11 @@ local SECTIONS = {
     {
         title = "Общее",
         rows = {
-            { title = "Новые друзья", desc = "Где по умолчанию виден новый друг", make = function(p)
-                return LWFSkin:Segment(p, { { value = "char", text = "Этот персонаж", pad = 18 }, { value = "global", text = "Все мои", pad = 18 } },
+            { title = "Новый друг виден", desc = "Кому из ваших персонажей показывать друга, которого вы добавили. У каждого друга можно поменять в его меню", make = function(p)
+                return LWFSkin:Segment(p, { { value = "char", text = "Этому персонажу", pad = 22 }, { value = "global", text = "Всем моим персонажам", pad = 22 } },
                     getter("general.newScope"), set("general.newScope"))
-            end },
-            { title = "Серверные друзья - глобальные", desc = "Друзья персонажа сразу видны на всех ваших персонажах реалма", make = function(p)
+            end, below = true },
+            { title = "Серверных друзей - всем персонажам", desc = "Серверные друзья персонажа сразу видны на всех ваших персонажах реалма", make = function(p)
                 return LWFSkin:Switch(p, getter("general.serverGlobal"), set("general.serverGlobal"))
             end },
         },

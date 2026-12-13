@@ -171,8 +171,8 @@ function LWFWindow:OpenAdd(name)
         fields = {
             { key = "name", label = "Имя персонажа", value = name or "", placeholder = "Имя на этом реалме" },
             { key = "group", type = "select", label = "Группа", options = groups, value = NONE },
-            { key = "scope", type = "choice", label = "Где виден", value = LWFConfig:GetProfileConfig("general.newScope"),
-                options = { { value = "char", text = "Этот персонаж" }, { value = "global", text = "Все мои персонажи" } } },
+            { key = "scope", type = "choice", label = "Друг виден", value = LWFConfig:GetProfileConfig("general.newScope"),
+                options = { { value = "char", text = "Этому персонажу" }, { value = "global", text = "Всем моим" } } },
             { key = "note", label = "Заметка", placeholder = "необязательно" },
         },
         okText = "Добавить",
@@ -311,9 +311,9 @@ local function personMenu(v)
     if p.pseudo or not isMine() then
         items[#items + 1] = { text = "Добавить себе", icon = "add", onClick = function() copyToMine(p, false) end }
         if p.pseudo then
-            items[#items + 1] = { text = "Добавить глобально", icon = "globe", onClick = function() copyToMine(p, true) end }
+            items[#items + 1] = { text = "Добавить всем моим персонажам", icon = "globe", onClick = function() copyToMine(p, true) end }
         elseif p.owner then
-            items[#items + 1] = { text = "Сделать глобальным", icon = "globe", onClick = function()
+            items[#items + 1] = { text = "На всех моих персонажах", icon = "globe", onClick = function()
                 local ok, c = LWFStore:SetGlobal(p, true)
                 if not ok then LWFDialog:Info(c .. " уже есть в списке другого персонажа.") end
             end }
@@ -337,7 +337,7 @@ local function personMenu(v)
         })
     end }
     items[#items + 1] = { text = "Группа", icon = "folder", sub = groupSub(p) }
-    items[#items + 1] = { text = "Глобальный", icon = "globe", check = p.owner == nil, onClick = function()
+    items[#items + 1] = { text = "На всех моих персонажах", icon = "globe", check = p.owner == nil, onClick = function()
         local ok, c = LWFStore:SetGlobal(p, p.owner ~= nil)
         if not ok then LWFDialog:Info(c .. " уже есть в другом списке.") end
     end }
