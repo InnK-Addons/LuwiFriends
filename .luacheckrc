@@ -19,6 +19,7 @@ exclude_files = {
 	".luacheckrc",
     "_dev/*",
     "prototypes/**",
+    ".dev/**",
 }
 
 ignore = {
@@ -42160,6 +42161,7 @@ for _, name in ipairs({
 	"LWF",
 	"LWFLoader",
 	"LWFConfigDB",
+	"LWFDataDB",
 }) do
 	globals[#globals + 1] = name
 end

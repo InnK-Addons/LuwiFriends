@@ -10,6 +10,9 @@ local LWFMessageBus = LWFLoader:ImportModule("LWFMessageBus")
 ---@type LWFLib
 local LWFLib = LWFLoader:ImportModule("LWFLib")
 
+---@type LWFSkin
+local LWFSkin = LWFLoader:ImportModule("LWFSkin")
+
 local LATEST_DB_VERSION = 1
 local OPTIONS_NAME = "LuwiFriends"
 
@@ -79,6 +82,34 @@ local function toggle(name, path, desc, order)
     }
 end
 
+local function selectOpt(name, path, values, desc, order)
+    return {
+        type = "select",
+        name = name,
+        desc = desc,
+        order = order,
+        values = values,
+        arg = path,
+        get = function() return LWFConfig:GetProfileConfig(path) end,
+        set = function(_, v) applyProfileConfig(path, v) end,
+    }
+end
+
+local function range(name, path, min, max, step, desc, order)
+    return {
+        type = "range",
+        name = name,
+        desc = desc,
+        order = order,
+        min = min,
+        max = max,
+        step = step,
+        arg = path,
+        get = function() return LWFConfig:GetProfileConfig(path) end,
+        set = function(_, v) applyProfileConfig(path, v) end,
+    }
+end
+
 local function getOptions()
     return {
         type = "group",
@@ -90,14 +121,43 @@ local function getOptions()
                 inline = true,
                 order = 0,
                 args = {
-                    enabled = toggle("Включить аддон", "general.enabled", "Следить за списком друзей", 1),
+                    skin = selectOpt("Стиль окна", "general.skin", function() return LWFSkin:List() end,
+                        "Внешний вид окон аддона", 1),
+                    accent = {
+                        type = "color",
+                        name = "Цвет выделения",
+                        desc = "Акцент: название, выбранная строка, кнопки",
+                        order = 2,
+                        get = function() return LWFLib:HexToRGBA(LWFConfig:GetProfileConfig("general.accent")) end,
+                        set = function(_, r, g, b) applyProfileConfig("general.accent", LWFLib:RGBAToHex(r, g, b, 1)) end,
+                    },
+                    newScope = selectOpt("Новые друзья", "general.newScope",
+                        { char = "Только этот персонаж", global = "Все мои персонажи" },
+                        "Где по умолчанию виден новый друг", 3),
+                    serverGlobal = toggle("Серверные друзья - глобальные", "general.serverGlobal",
+                        "Серверные друзья персонажа сразу видны на всех ваших персонажах реалма", 4),
+                    replaceFriendsFrame = toggle("Открывать вместо окна друзей", "general.replaceFriendsFrame",
+                        "Клавиша O и /friends открывают это окно. «Кто», рейд и игнор остаются стандартными", 5),
+                },
+            },
+            presence = {
+                type = "group",
+                name = "Кто в сети",
+                inline = true,
+                order = 1,
+                args = {
+                    enabled = toggle("Проверять, кто в сети", "presence.enabled",
+                        "Аддон по кругу проверяет друзей, которых нет в серверном списке", 1),
+                    interval = range("Круг проверки, секунд", "presence.interval", 30, 300, 10,
+                        "За сколько секунд проверяется весь список", 2),
+                    chat = toggle("Сообщать в чат", "notify.chat", "«Входит в игру» и «выходит из игры», как у обычных друзей", 3),
+                    sound = toggle("Звук при входе друга", "notify.sound", "", 4),
                 },
             },
             profile = LibStub("AceDBOptions-3.0"):GetOptionsTable(LWFConfig.db),
         },
     }
 end
-
 function LWFConfig:Initialize()
     if self.db then
         return

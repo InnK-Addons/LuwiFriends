@@ -1,0 +1,862 @@
+---@class LWFWindow
+local LWFWindow = LWFLoader:CreateModule("LWFWindow")
+local private = LWFWindow.private
+
+---@type LWFSkin
+local LWFSkin = LWFLoader:ImportModule("LWFSkin")
+---@type LWFLib
+local LWFLib = LWFLoader:ImportModule("LWFLib")
+---@type LWFStore
+local LWFStore = LWFLoader:ImportModule("LWFStore")
+---@type LWFServer
+local LWFServer = LWFLoader:ImportModule("LWFServer")
+---@type LWFPresence
+local LWFPresence = LWFLoader:ImportModule("LWFPresence")
+---@type LWFWho
+local LWFWho = LWFLoader:ImportModule("LWFWho")
+---@type LWFConfig
+local LWFConfig = LWFLoader:ImportModule("LWFConfig")
+---@type LWFMessageBus
+local LWFMessageBus = LWFLoader:ImportModule("LWFMessageBus")
+---@type LWFMenu
+local LWFMenu = LWFLoader:ImportModule("LWFMenu")
+---@type LWFDialog
+local LWFDialog = LWFLoader:ImportModule("LWFDialog")
+---@type LWFTrash
+local LWFTrash = LWFLoader:ImportModule("LWFTrash")
+---@type LWFFriendsHook
+local LWFFriendsHook = LWFLoader:ImportModule("LWFFriendsHook")
+
+local LONG_AWAY = 60 * 86400
+local NONE = 0
+
+private.frame = nil
+private.viewer = nil
+private.search = ""
+private.selected = nil
+private.pools = { group = {}, person = {}, alt = {} }
+private.scroll = 0
+private.pending = false
+
+local function me()
+    return LWFStore:Me()
+end
+
+local function isMine()
+    return private.viewer == me()
+end
+
+local function charStatus(c)
+    if isMine() then return LWFPresence:Status(c) end
+    return LWFStore:Char(c).status
+end
+
+local function personView(p, snapSet)
+    local onlineChar, lastSeen, server = nil, nil, false
+    for _, c in ipairs(p.chars) do
+        if not onlineChar and charStatus(c) == "online" then onlineChar = c end
+        local ls = LWFStore:Char(c).lastSeen
+        if ls and (not lastSeen or ls > lastSeen) then lastSeen = ls end
+        if isMine() then
+            if LWFServer:IsServer(c) then server = true end
+        elseif snapSet and snapSet[c] then
+            server = true
+        end
+    end
+    local main = p.chars[1]
+    local notfound = not onlineChar and LWFStore:Char(main).status == "notfound"
+    local longAway = not onlineChar and not notfound and lastSeen ~= nil and time() - lastSeen > LONG_AWAY
+    return {
+        p = p,
+        online = onlineChar ~= nil,
+        char = onlineChar or main,
+        lastSeen = lastSeen,
+        server = server,
+        notfound = notfound,
+        longAway = longAway,
+        dim = notfound or longAway,
+        title = LWFStore:Title(p),
+    }
+end
+
+local function matches(v, q)
+    if q == "" then return true end
+    if LWFLib:Lower(v.title):find(q, 1, true) then return true end
+    if v.p.note and LWFLib:Lower(v.p.note):find(q, 1, true) then return true end
+    for _, c in ipairs(v.p.chars) do
+        if LWFLib:Lower(c):find(q, 1, true) then return true end
+    end
+    return false
+end
+
+local function rank(v)
+    if v.online then return 0 end
+    if v.dim then return 2 end
+    return 1
+end
+
+local function sorter(a, b)
+    local ra, rb = rank(a), rank(b)
+    if ra ~= rb then return ra < rb end
+    if ra == 1 and (a.lastSeen or 0) ~= (b.lastSeen or 0) then return (a.lastSeen or 0) > (b.lastSeen or 0) end
+    return LWFLib:Lower(a.title) < LWFLib:Lower(b.title)
+end
+
+local function build()
+    local viewer = private.viewer
+    local snapSet
+    local views = {}
+    if not isMine() then
+        snapSet = {}
+        local snap = LWFStore:Snapshot(viewer)
+        for _, s in ipairs(snap and snap.list or {}) do snapSet[s.name] = s end
+    end
+    for _, p in ipairs(LWFStore:People(viewer)) do views[#views + 1] = personView(p, snapSet) end
+    if snapSet then
+        for name, s in pairs(snapSet) do
+            if not LWFStore:FindByChar(name, viewer) then
+                local pseudo = { id = "s:" .. name, chars = { name }, note = s.note ~= "" and s.note or nil, pseudo = true }
+                views[#views + 1] = personView(pseudo, snapSet)
+            end
+        end
+    end
+    local q = LWFLib:Lower(private.search or "")
+    local buckets, online, total = {}, 0, 0
+    for _, v in ipairs(views) do
+        total = total + 1
+        if v.online then online = online + 1 end
+        if matches(v, q) then
+            local g = v.p.group and LWFStore:Data().groups[v.p.group] and v.p.group or NONE
+            buckets[g] = buckets[g] or {}
+            table.insert(buckets[g], v)
+        end
+    end
+    local items = {}
+    local function addGroup(id, name)
+        local list = buckets[id] or {}
+        if #list == 0 and q ~= "" then return end
+        table.sort(list, sorter)
+        local on = 0
+        for _, v in ipairs(list) do if v.online then on = on + 1 end end
+        local collapsed = q == "" and LWFStore:IsGroupCollapsed(id ~= NONE and id or nil)
+        items[#items + 1] = { type = "group", id = id, name = name, online = on, total = #list, collapsed = collapsed }
+        if collapsed then return end
+        for _, v in ipairs(list) do
+            items[#items + 1] = { type = "person", v = v }
+            if v.p.expanded and #v.p.chars > 1 then
+                for i, c in ipairs(v.p.chars) do
+                    items[#items + 1] = { type = "alt", v = v, char = c, last = i == #v.p.chars }
+                end
+            end
+        end
+    end
+    for _, g in ipairs(LWFStore:Groups()) do addGroup(g.id, g.name) end
+    if (buckets[NONE] and #buckets[NONE] > 0) or #LWFStore:Groups() == 0 then addGroup(NONE, "Без группы") end
+    return items, online, total
+end
+
+local function whisper(name) ChatFrame_SendTell(name) end
+local function invite(name) InviteUnit(name) end
+
+function LWFWindow:OpenAdd(name)
+    local groups = { { value = NONE, text = "Без группы" } }
+    for _, g in ipairs(LWFStore:Groups()) do groups[#groups + 1] = { value = g.id, text = g.name } end
+    LWFDialog:Open({
+        title = "Добавить друга",
+        width = 340,
+        fields = {
+            { key = "name", label = "Имя персонажа", value = name or "", placeholder = "Имя на этом реалме" },
+            { key = "group", type = "select", label = "Группа", options = groups, value = NONE },
+            { key = "scope", type = "choice", label = "Где виден", value = LWFConfig:GetProfileConfig("general.newScope"),
+                options = { { value = "char", text = "Этот персонаж" }, { value = "global", text = "Все мои персонажи" } } },
+            { key = "note", label = "Заметка", placeholder = "необязательно" },
+        },
+        okText = "Добавить",
+        onOk = function(v)
+            if LWFLib:NormalizeName(v.name) == "" then return false end
+            local p, err = LWFStore:Add(v.name, { scope = v.scope, group = v.group ~= NONE and v.group or nil, note = v.note })
+            if err == "self" then
+                LWFDialog:Info("Себя добавить нельзя.")
+                return false
+            elseif err == "exists" then
+                LWFDialog:Info(LWFLib:NormalizeName(v.name) .. " уже есть в списке.")
+                return false
+            end
+            if p then LWFPresence:CheckNow({ p.chars[1] }) end
+        end,
+    })
+end
+
+local function newGroupDialog(onCreated)
+    LWFDialog:Open({
+        title = "Новая группа",
+        fields = { { key = "name", label = "Название", placeholder = "Например, Рейд" } },
+        okText = "Создать",
+        onOk = function(v)
+            local g = LWFStore:CreateGroup(v.name)
+            if not g then return false end
+            if onCreated then onCreated(g) end
+        end,
+    })
+end
+
+local function groupSub(p)
+    local items = {}
+    for _, g in ipairs(LWFStore:Groups()) do
+        items[#items + 1] = { text = g.name, check = p.group == g.id, onClick = function() LWFStore:SetGroup(p, g.id) end }
+    end
+    items[#items + 1] = { text = "Без группы", check = p.group == nil, onClick = function() LWFStore:SetGroup(p, nil) end }
+    items[#items + 1] = { separator = true }
+    items[#items + 1] = { text = "Новая группа...", icon = "add", onClick = function()
+        newGroupDialog(function(g) LWFStore:SetGroup(p, g.id) end)
+    end }
+    return items
+end
+
+local function altSub(v)
+    local p = v.p
+    local items = {
+        { text = "Добавить персонажа...", icon = "add", onClick = function()
+            LWFDialog:Open({
+                title = "Персонаж для " .. v.title,
+                fields = { { key = "name", label = "Имя персонажа" } },
+                okText = "Добавить",
+                onOk = function(val)
+                    local ok, err = LWFStore:AddChar(p, val.name)
+                    if not ok then
+                        if err == "exists" then LWFDialog:Info(LWFLib:NormalizeName(val.name) .. " уже есть в списке. Объедините друзей через «Это твинк...».") end
+                        return false
+                    end
+                    p.expanded = true
+                    LWFPresence:CheckNow({ LWFLib:NormalizeName(val.name) })
+                end,
+            })
+        end },
+        { text = "Это твинк...", icon = "people", onClick = function()
+            local options = {}
+            for _, o in ipairs(LWFStore:People(p.owner or me())) do
+                if o ~= p then options[#options + 1] = { value = o.id, text = LWFStore:Title(o) } end
+            end
+            if #options == 0 then
+                LWFDialog:Info("Больше в списке никого нет.")
+                return
+            end
+            table.sort(options, function(a, b) return LWFLib:Lower(a.text) < LWFLib:Lower(b.text) end)
+            LWFDialog:Open({
+                title = v.title .. " - твинк кого?",
+                fields = { { key = "to", type = "select", label = "Основной друг", options = options, value = options[1].value } },
+                okText = "Объединить",
+                onOk = function(val)
+                    local dst = LWFStore:Data().people[val.to]
+                    if dst then LWFStore:Merge(p, dst) end
+                end,
+            })
+        end },
+    }
+    if #p.chars > 1 then
+        items[#items + 1] = { separator = true }
+        for i, c in ipairs(p.chars) do
+            if i > 1 then
+                items[#items + 1] = { text = "Основной: " .. c, onClick = function() LWFStore:SetMain(p, c) end }
+            end
+        end
+        for _, c in ipairs(p.chars) do
+            items[#items + 1] = { text = "Отделить: " .. c, onClick = function() LWFStore:Split(p, c) end }
+        end
+    end
+    return items
+end
+
+local function removePerson(p)
+    local server = LWFServer:ServerChars(p)
+    LWFServer:RemovePerson(p)
+    LWFStore:Remove(p, server)
+end
+
+local function copyToMine(p, global)
+    local scope = global and "global" or "char"
+    local np, err = LWFStore:Add(p.chars[1], { scope = scope, note = p.note, group = p.group })
+    if err == "exists" then
+        LWFDialog:Info(p.chars[1] .. " уже есть в вашем списке.")
+        return
+    end
+    for i = 2, #p.chars do LWFStore:AddChar(np, p.chars[i]) end
+    if p.title then LWFStore:SetTitle(np, p.title) end
+end
+
+local function personMenu(v)
+    local p, char = v.p, v.char
+    local items = {
+        { text = v.title, title = true },
+        { text = "Шёпот", icon = "chat", right = char ~= v.title and char or nil, onClick = function() whisper(char) end },
+        { text = "Пригласить в группу", icon = "invite", onClick = function() invite(char) end },
+        { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(char) end },
+        { separator = true },
+    }
+    if p.pseudo or not isMine() then
+        items[#items + 1] = { text = "Добавить себе", icon = "add", onClick = function() copyToMine(p, false) end }
+        if p.pseudo then
+            items[#items + 1] = { text = "Добавить глобально", icon = "globe", onClick = function() copyToMine(p, true) end }
+        elseif p.owner then
+            items[#items + 1] = { text = "Сделать глобальным", icon = "globe", onClick = function()
+                local ok, c = LWFStore:SetGlobal(p, true)
+                if not ok then LWFDialog:Info(c .. " уже есть в списке другого персонажа.") end
+            end }
+        end
+        return items
+    end
+    items[#items + 1] = { text = "Заметка...", icon = "note", onClick = function()
+        LWFDialog:Open({
+            title = "Заметка: " .. v.title,
+            fields = { { key = "note", value = p.note or "", placeholder = "Пара слов о друге", maxLetters = 48 } },
+            okText = "Сохранить",
+            onOk = function(val) LWFServer:SetNote(p, val.note) end,
+        })
+    end }
+    items[#items + 1] = { text = "Имя...", icon = "people", onClick = function()
+        LWFDialog:Open({
+            title = "Как подписать друга",
+            fields = { { key = "title", value = v.title, placeholder = p.chars[1] } },
+            okText = "Сохранить",
+            onOk = function(val) LWFStore:SetTitle(p, val.title) end,
+        })
+    end }
+    items[#items + 1] = { text = "Группа", icon = "folder", sub = groupSub(p) }
+    items[#items + 1] = { text = "Глобальный", icon = "globe", check = p.owner == nil, onClick = function()
+        local ok, c = LWFStore:SetGlobal(p, p.owner ~= nil)
+        if not ok then LWFDialog:Info(c .. " уже есть в другом списке.") end
+    end }
+    items[#items + 1] = { text = "Твинки", icon = "people", sub = altSub(v) }
+    if v.server then
+        items[#items + 1] = { text = "Убрать с сервера", icon = "server", onClick = function() LWFServer:RemovePerson(p) end }
+    else
+        items[#items + 1] = { text = "Сделать серверным", icon = "server", onClick = function()
+            local ok, err = LWFServer:Add(char)
+            if not ok and err == "full" then LWFDialog:Info("Серверный список друзей полон: 50 из 50.") end
+        end }
+    end
+    items[#items + 1] = { separator = true }
+    items[#items + 1] = { text = "Удалить", icon = "del", danger = true, onClick = function() removePerson(p) end }
+    return items
+end
+
+local function altMenu(v, c)
+    local items = {
+        { text = c, title = true },
+        { text = "Шёпот", icon = "chat", onClick = function() whisper(c) end },
+        { text = "Пригласить в группу", icon = "invite", onClick = function() invite(c) end },
+        { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(c) end },
+    }
+    if isMine() and not v.p.pseudo then
+        items[#items + 1] = { separator = true }
+        if v.p.chars[1] ~= c then
+            items[#items + 1] = { text = "Сделать основным", icon = "check", onClick = function() LWFStore:SetMain(v.p, c) end }
+        end
+        items[#items + 1] = { text = "Отделить", icon = "people", onClick = function() LWFStore:Split(v.p, c) end }
+    end
+    return items
+end
+
+local function groupMenu(it)
+    if not isMine() then return nil end
+    local items = {}
+    if it.id ~= NONE then
+        items[#items + 1] = { text = it.name, title = true }
+        items[#items + 1] = { text = "Переименовать...", icon = "note", onClick = function()
+            LWFDialog:Open({
+                title = "Группа",
+                fields = { { key = "name", value = it.name } },
+                okText = "Сохранить",
+                onOk = function(v) LWFStore:RenameGroup(it.id, v.name) end,
+            })
+        end }
+        items[#items + 1] = { text = "Выше", onClick = function() LWFStore:MoveGroup(it.id, -1) end }
+        items[#items + 1] = { text = "Ниже", onClick = function() LWFStore:MoveGroup(it.id, 1) end }
+        items[#items + 1] = { text = "Удалить группу", icon = "del", danger = true, onClick = function() LWFStore:DeleteGroup(it.id) end }
+        items[#items + 1] = { separator = true }
+    end
+    items[#items + 1] = { text = "Новая группа...", icon = "add", onClick = function() newGroupDialog() end }
+    return items
+end
+
+local function groupRow(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(LWFSkin:Size("group"))
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.chev = LWFSkin:Icon(b, "down", LWFSkin:Size("chevron"), { 1, 1, 1, .75 })
+    b.chev:SetPoint("LEFT", 8, -3)
+    b.name = LWFSkin:Text(b, "group")
+    b.name:SetPoint("LEFT", 23, -3)
+    b.count = LWFSkin:Text(b, "count")
+    b.count:SetPoint("LEFT", b.name, "RIGHT", 5, 0)
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            local menu = groupMenu(self.item)
+            if menu then LWFMenu:Open(menu) end
+        elseif private.search == "" then
+            LWFStore:ToggleGroup(self.item.id ~= NONE and self.item.id or nil)
+        end
+    end)
+    return b
+end
+
+local function personRow(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.hl = LWFSkin:Fill(b, "BACKGROUND", LWFSkin:Get().radius.row, "hover")
+    b.bar = CreateFrame("Frame", nil, b)
+    b.bar:SetWidth(3)
+    b.bar:SetPoint("LEFT", 0, 0)
+    LWFSkin:Fill(b.bar, "ARTWORK", LWFSkin:Get().radius.bar, "accent")
+    b.dot = LWFSkin:Dot(b, LWFSkin:Size("dot"))
+    b.dot:SetPoint("CENTER", b, "LEFT", 12, 0)
+    b.name = LWFSkin:Text(b, "name")
+    b.who = LWFSkin:Text(b, "who")
+    b.who:SetPoint("BOTTOMLEFT", b.name, "BOTTOMRIGHT", 4, 1)
+    b.level = LWFSkin:Text(b, "level")
+    b.alts = CreateFrame("Button", nil, b)
+    b.alts.pill = LWFSkin:Pill(b.alts, "+0", "accentSoft", "accent")
+    b.alts.pill:SetPoint("LEFT")
+    b.alts:SetScript("OnClick", function() LWFStore:ToggleExpanded(b.v.p) end)
+    b.tag = LWFSkin:Pill(b, "", "tagBg", "tagFg")
+    b.line = LWFSkin:Text(b, "sub")
+    b.line:SetPoint("TOPLEFT", 26, -24)
+    b.line:SetPoint("RIGHT", -40, 0)
+    b.line:SetHeight(16)
+    b.flags = { LWFSkin:Icon(b, "server", LWFSkin:Size("iconSmall"), "iconSub"), LWFSkin:Icon(b, "globe", LWFSkin:Size("iconSmall"), "iconSub") }
+    b:SetScript("OnEnter", function(self) self.hl.Show() end)
+    b:SetScript("OnLeave", function(self) if private.selected ~= self.v.p.id then self.hl.Hide() end end)
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            LWFMenu:Open(personMenu(self.v))
+            return
+        end
+        private.selected = self.v.p.id
+        LWFWindow:Refresh()
+    end)
+    b:SetScript("OnDoubleClick", function(self) whisper(self.v.char) end)
+    return b
+end
+
+local function altRow(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(LWFSkin:Size("alt"))
+    b:RegisterForClicks("RightButtonUp")
+    b.v1 = LWFSkin:Line(b, "tree", "ARTWORK")
+    b.v1:SetWidth(1)
+    b.h1 = LWFSkin:Line(b, "tree", "ARTWORK")
+    b.h1:SetWidth(8)
+    b.h1:SetPoint("LEFT", 16, 0)
+    b.dot = LWFSkin:Dot(b, LWFSkin:Size("altDot"))
+    b.dot:SetPoint("CENTER", b, "LEFT", 37, 0)
+    b.name = LWFSkin:Text(b, "altName")
+    b.name:SetPoint("LEFT", 50, 0)
+    b.level = LWFSkin:Text(b, "level")
+    b.level:SetPoint("BOTTOMLEFT", b.name, "BOTTOMRIGHT", 4, 1)
+    b.zone = LWFSkin:Text(b, "sub")
+    b.zone:SetPoint("BOTTOMLEFT", b.level, "BOTTOMRIGHT", 10, -1)
+    b.zone:SetPoint("RIGHT", -8, 0)
+    b:SetScript("OnClick", function(self) LWFMenu:Open(altMenu(self.v, self.char)) end)
+    b:SetScript("OnDoubleClick", function(self) whisper(self.char) end)
+    return b
+end
+
+local function classColor(name)
+    return LWFLib:ClassColor(LWFStore:Char(name).class)
+end
+
+local function paintPerson(b, v)
+    local p = v.p
+    local one = v.dim
+    b:SetHeight(one and LWFSkin:Size("rowOne") or LWFSkin:Size("row"))
+    local sel = private.selected == p.id
+    b.hl.SetShown(sel)
+    b.bar:SetHeight((one and LWFSkin:Size("rowOne") or LWFSkin:Size("row")) - 20)
+    b.bar:SetShown(sel)
+    b.dot:SetOnline(v.online)
+    b.name:ClearAllPoints()
+    if one then b.name:SetPoint("LEFT", 26, 0) else b.name:SetPoint("TOPLEFT", 26, -6) end
+    b.name:SetText(v.title)
+    if v.dim then
+        LWFSkin:SetTextColor(b.name, "textDim")
+    else
+        local r, g, bl = classColor(v.char)
+        b.name:SetTextColor(r, g, bl, 1)
+    end
+    local anchor = b.name
+    if v.char ~= v.title then
+        b.who:SetText(v.char)
+        local r, g, bl = classColor(v.char)
+        b.who:SetTextColor(r, g, bl, .6)
+        b.who:Show()
+        anchor = b.who
+    else
+        b.who:Hide()
+    end
+    local info = LWFStore:Char(v.char)
+    b.level:ClearAllPoints()
+    b.level:SetPoint("BOTTOMLEFT", anchor, "BOTTOMRIGHT", 4, anchor == b.name and 1 or 0)
+    b.level:SetText(info.level and tostring(info.level) or "")
+    anchor = b.level
+    if #p.chars > 1 then
+        local n = #p.chars - 1
+        b.alts.pill.text:SetText("+" .. n .. " " .. LWFLib:Plural(n, "твинк", "твинка", "твинков"))
+        b.alts.pill:SetWidth(math.floor(b.alts.pill.text:GetStringWidth() + 12.5))
+        b.alts:SetSize(b.alts.pill:GetWidth(), b.alts.pill:GetHeight())
+        b.alts:ClearAllPoints()
+        b.alts:SetPoint("LEFT", anchor, "RIGHT", 6, 0)
+        b.alts:Show()
+        anchor = b.alts
+    else
+        b.alts:Hide()
+    end
+    if v.notfound or v.longAway then
+        b.tag.text:SetText(v.notfound and "не найден" or "давно не заходил")
+        b.tag.bg.SetColor(v.notfound and "warnBg" or "tagBg")
+        LWFSkin:SetTextColor(b.tag.text, v.notfound and "warnFg" or "tagFg")
+        b.tag:SetWidth(math.floor(b.tag.text:GetStringWidth() + 12.5))
+        b.tag:ClearAllPoints()
+        b.tag:SetPoint("LEFT", anchor, "RIGHT", 6, 0)
+        b.tag:Show()
+    else
+        b.tag:Hide()
+    end
+    if one then
+        b.line:Hide()
+    else
+        local status
+        if v.online then
+            status = info.zone or "в сети"
+        elseif LWFStore:Char(v.char).status == nil and isMine() and not v.server then
+            status = "проверка..."
+        else
+            status = v.lastSeen and ("не в сети · " .. LWFLib:Ago(v.lastSeen)) or "не в сети"
+        end
+        local note = p.note and ("|cff8a8a8f · " .. p.note .. "|r") or ""
+        b.line:SetText(status .. note)
+        b.line:Show()
+    end
+    local x = -8
+    local server, global = b.flags[1], b.flags[2]
+    server:ClearAllPoints()
+    global:ClearAllPoints()
+    server:SetShown(v.server)
+    if v.server then
+        server:SetPoint("RIGHT", x, 0)
+        x = x - 16
+    end
+    global:SetShown(p.owner == nil and not p.pseudo)
+    if p.owner == nil and not p.pseudo then global:SetPoint("RIGHT", x, 0) end
+end
+
+local function paintAlt(b, it)
+    local c = it.char
+    local info = LWFStore:Char(c)
+    local online = charStatus(c) == "online"
+    b.dot:SetOnline(online)
+    b.name:SetText(c)
+    local r, g, bl = classColor(c)
+    b.name:SetTextColor(r, g, bl, 1)
+    b.level:SetText(info.level and tostring(info.level) or "")
+    b.zone:SetText(online and (info.zone or "в сети") or (info.lastSeen and LWFLib:Ago(info.lastSeen) or "не в сети"))
+    b.v1:ClearAllPoints()
+    b.v1:SetPoint("TOPLEFT", 16, 0)
+    b.v1:SetHeight(it.last and LWFSkin:Size("alt") / 2 or LWFSkin:Size("alt"))
+end
+
+local function acquire(kind, parent, maker)
+    private.used[kind] = (private.used[kind] or 0) + 1
+    local pool = private.pools[kind]
+    local b = pool[private.used[kind]]
+    if not b then
+        b = maker(parent)
+        pool[private.used[kind]] = b
+    end
+    b:Show()
+    return b
+end
+
+local function updateScrollBar()
+    local f = private.frame
+    local viewH = f.scroll:GetHeight()
+    local total = f.child:GetHeight()
+    if total <= viewH + 1 then
+        f.thumb:Hide()
+        return
+    end
+    local h = math.max(24, viewH * viewH / total)
+    local pos = private.scroll / (total - viewH)
+    f.thumb:SetHeight(h)
+    f.thumb:ClearAllPoints()
+    f.thumb:SetPoint("TOPRIGHT", f.scroll, "TOPRIGHT", -2, -pos * (viewH - h))
+    f.thumb:Show()
+end
+
+local function setScroll(value)
+    local f = private.frame
+    local maxScroll = math.max(0, f.child:GetHeight() - f.scroll:GetHeight())
+    private.scroll = math.max(0, math.min(maxScroll, value))
+    f.scroll:SetVerticalScroll(private.scroll)
+    updateScrollBar()
+end
+
+function LWFWindow:Refresh()
+    local f = private.frame
+    if not f or not f:IsShown() then return end
+    private.pending = false
+    private.used = {}
+    for _, pool in pairs(private.pools) do
+        for _, b in ipairs(pool) do b:Hide() end
+    end
+    local items, online, total = build()
+    local child = f.child
+    local y = -6
+    for _, it in ipairs(items) do
+        local b
+        if it.type == "group" then
+            b = acquire("group", child, groupRow)
+            b.item = it
+            b.name:SetText(it.name)
+            b.count:SetText(it.id == NONE and it.total or (it.online .. "/" .. it.total))
+            LWFSkin:SetIcon(b.chev, it.collapsed and "right" or "down")
+        elseif it.type == "person" then
+            b = acquire("person", child, personRow)
+            b.v = it.v
+            paintPerson(b, it.v)
+        else
+            b = acquire("alt", child, altRow)
+            b.v = it.v
+            b.char = it.char
+            paintAlt(b, it)
+        end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", child, "TOPLEFT", 6, y)
+        b:SetPoint("RIGHT", child, "RIGHT", -6, 0)
+        y = y - b:GetHeight()
+    end
+    child:SetHeight(-y + 8)
+    f.empty:SetShown(#items == 0 or (total == 0 and private.search == ""))
+    f.empty:SetText(private.search ~= "" and "Никого не нашлось" or "Список пуст. Добавьте друга кнопкой +")
+    if total == 0 and private.search == "" then
+        for _, pool in pairs(private.pools) do for _, b in ipairs(pool) do b:Hide() end end
+    end
+    f.footLeft:SetText("В сети |cffffffff" .. online .. "|r из " .. total)
+    if isMine() then
+        local n, max = LWFServer:Count()
+        f.footRight:SetText("Серверных " .. n .. "/" .. max)
+        f.check:Hide()
+        f.footRight:Show()
+    else
+        f.footRight:Hide()
+        f.check:Show()
+    end
+    f.viewerText:SetText(private.viewer)
+    local trash = #LWFStore:Trash()
+    f.badge:SetShown(trash > 0)
+    f.badgeText:SetText(trash)
+    setScroll(private.scroll)
+end
+
+local function scheduleRefresh()
+    if private.pending or not (private.frame and private.frame:IsShown()) then return end
+    private.pending = true
+    C_Timer:After(0.15, function() LWFWindow:Refresh() end)
+end
+
+local function savePosition(f)
+    local point, _, relPoint, x, y = f:GetPoint(1)
+    LWFConfig:UpdateProfileConfig("window.point", point)
+    LWFConfig:UpdateProfileConfig("window.relPoint", relPoint)
+    LWFConfig:UpdateProfileConfig("window.x", math.floor(x + .5))
+    LWFConfig:UpdateProfileConfig("window.y", math.floor(y + .5))
+end
+
+local function viewerMenu()
+    local items = { { text = "Чей список", title = true } }
+    for _, owner in ipairs(LWFStore:Owners()) do
+        items[#items + 1] = {
+            text = owner,
+            right = owner == me() and "вы" or nil,
+            check = owner == private.viewer,
+            onClick = function()
+                private.viewer = owner
+                private.scroll = 0
+                LWFWindow:Refresh()
+            end,
+        }
+    end
+    return items
+end
+
+local function create()
+    local f = CreateFrame("Frame", "LWFWindowFrame", UIParent)
+    f:SetSize(LWFSkin:Size("windowWidth"), LWFSkin:Size("windowHeight"))
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        savePosition(self)
+    end)
+    local pos = LWFConfig:GetProfileConfig("window")
+    f:SetPoint(pos.point or "CENTER", UIParent, pos.relPoint or pos.point or "CENTER", pos.x or 0, pos.y or 0)
+    f:Hide()
+    tinsert(UISpecialFrames, f:GetName())
+    LWFSkin:Box(f, "window")
+
+    local title = LWFSkin:Text(f, "title", LWFLib.Title)
+    title:SetPoint("LEFT", f, "TOPLEFT", 15, -25)
+
+    local bw = LWFSkin:Size("iconButtonW")
+    local close = LWFSkin:IconButton(f, "close", nil, function() f:Hide() end, "Закрыть")
+    close:SetPoint("TOPRIGHT", -9, -11)
+    local std = LWFSkin:IconButton(f, "win", nil, function() LWFFriendsHook:OpenStandard() end, "Стандартное окно друзей")
+    std:SetPoint("RIGHT", close, "LEFT", -(37 - bw), 0)
+    local trash = LWFSkin:IconButton(f, "del", nil, function() LWFTrash:Toggle(f) end, "Недавно удалённые")
+    trash:SetPoint("RIGHT", std, "LEFT", -(37 - bw), 0)
+    local add = LWFSkin:IconButton(f, "add", nil, function() LWFWindow:OpenAdd() end, "Добавить друга")
+    add:SetPoint("RIGHT", trash, "LEFT", -(37 - bw), 0)
+    local badge = CreateFrame("Frame", nil, trash)
+    badge:SetSize(14, 14)
+    badge:SetPoint("TOPRIGHT", -1, -2)
+    LWFSkin:Fill(badge, "ARTWORK", LWFSkin:Get().radius.badge, "accent")
+    f.badgeText = LWFSkin:Text(badge, "badge", "0")
+    f.badgeText:SetPoint("CENTER", 0, 0)
+    f.badge = badge
+
+    local dd = CreateFrame("Button", nil, f)
+    dd:SetSize(LWFSkin:Size("dropdownWidth"), LWFSkin:Size("control"))
+    dd:SetPoint("TOPLEFT", 13, -46)
+    LWFSkin:Box(dd, "dropdown")
+    LWFSkin:Icon(dd, "people", LWFSkin:Size("icon"), "text"):SetPoint("LEFT", 10, 0)
+    f.viewerText = LWFSkin:Text(dd, "body")
+    f.viewerText:SetPoint("LEFT", 29, 0)
+    f.viewerText:SetPoint("RIGHT", -22, 0)
+    LWFSkin:Icon(dd, "down", LWFSkin:Size("chevron"), { 1, 1, 1, .7 }):SetPoint("RIGHT", -10, 0)
+    dd:SetScript("OnClick", function() LWFMenu:Open(viewerMenu()) end)
+
+    local sb = CreateFrame("Frame", nil, f)
+    sb:SetPoint("TOPLEFT", dd, "TOPRIGHT", 8, 0)
+    sb:SetPoint("RIGHT", -13, 0)
+    sb:SetHeight(LWFSkin:Size("control"))
+    LWFSkin:Box(sb, "input")
+    LWFSkin:Icon(sb, "search", LWFSkin:Size("icon"), { 1, 1, 1, .5 }):SetPoint("LEFT", 10, 0)
+    local ph = LWFSkin:Text(sb, "faint", "Имя, твинк или заметка")
+    ph:SetPoint("LEFT", 29, 0)
+    local edit = CreateFrame("EditBox", nil, sb)
+    edit:SetPoint("TOPLEFT", 29, 0)
+    edit:SetPoint("BOTTOMRIGHT", -8, 0)
+    edit:SetAutoFocus(false)
+    local skin = LWFSkin:Get()
+    edit:SetFont(skin.fonts.regular, skin.text.body.size, "")
+    edit:SetTextColor(1, 1, 1, 1)
+    edit:SetScript("OnEscapePressed", function(self)
+        self:SetText("")
+        self:ClearFocus()
+    end)
+    edit:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    edit:SetScript("OnTextChanged", function(self)
+        private.search = self:GetText() or ""
+        ph:SetShown(private.search == "")
+        private.scroll = 0
+        scheduleRefresh()
+    end)
+    f.search = edit
+
+    local body = CreateFrame("Frame", nil, f)
+    body:SetPoint("TOPLEFT", 1, -LWFSkin:Size("tools"))
+    body:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
+    local bg = body:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture("Interface\\Buttons\\WHITE8X8")
+    local c = LWFSkin:Color("bodyBg")
+    bg:SetVertexColor(c[1], c[2], c[3], c[4])
+    bg:SetAllPoints()
+    local top = LWFSkin:Line(body, "divider", "BORDER")
+    top:SetPoint("TOPLEFT")
+    top:SetPoint("TOPRIGHT")
+
+    local scroll = CreateFrame("ScrollFrame", nil, body)
+    scroll:SetAllPoints()
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(LWFSkin:Size("windowWidth") - 2, 10)
+    scroll:SetScrollChild(child)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(_, delta) setScroll(private.scroll - delta * 45) end)
+    f.scroll, f.child = scroll, child
+
+    local thumb = CreateFrame("Frame", nil, body)
+    thumb:SetWidth(4)
+    thumb:SetFrameLevel(scroll:GetFrameLevel() + 5)
+    LWFSkin:Fill(thumb, "OVERLAY", 2, { 1, 1, 1, .22 })
+    thumb:Hide()
+    f.thumb = thumb
+
+    f.empty = LWFSkin:Text(body, "faint", "")
+    f.empty:SetPoint("TOP", 0, -40)
+    f.empty:SetJustifyH("CENTER")
+
+    local foot = LWFSkin:Line(f, "divider")
+    foot:SetPoint("BOTTOMLEFT", 1, LWFSkin:Size("footer"))
+    foot:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
+    f.footLeft = LWFSkin:Text(f, "footer")
+    f.footLeft:SetPoint("BOTTOMLEFT", 15, 11)
+    f.footRight = LWFSkin:Text(f, "footer")
+    f.footRight:SetPoint("BOTTOMRIGHT", -15, 11)
+    local check = CreateFrame("Button", nil, f)
+    check:SetSize(120, 20)
+    check:SetPoint("BOTTOMRIGHT", -12, 8)
+    local checkText = LWFSkin:Text(check, "footer", "Проверить сейчас")
+    LWFSkin:SetTextColor(checkText, "accent")
+    checkText:SetPoint("RIGHT")
+    check:SetScript("OnClick", function()
+        local names = {}
+        for _, p in ipairs(LWFStore:People(private.viewer)) do
+            for _, ch in ipairs(p.chars) do names[#names + 1] = ch end
+        end
+        LWFPresence:CheckNow(names)
+    end)
+    f.check = check
+
+    f:SetScript("OnShow", function()
+        private.viewer = private.viewer or me()
+        LWFWindow:Refresh()
+    end)
+    f:SetScript("OnHide", function()
+        f.search:ClearFocus()
+        LWFMenu:Close()
+        LWFTrash:Hide()
+    end)
+    private.frame = f
+    return f
+end
+
+function LWFWindow:Initialize()
+    private.viewer = me()
+    for _, msg in ipairs({ "DataChanged", "PresenceChanged", "ServerListChanged" }) do
+        LWFMessageBus.shared:RegisterRepeating(msg, scheduleRefresh)
+    end
+end
+
+function LWFWindow:Show()
+    local f = private.frame or create()
+    f:Show()
+end
+
+function LWFWindow:Hide()
+    if private.frame then private.frame:Hide() end
+end
+
+function LWFWindow:Toggle()
+    if private.frame and private.frame:IsShown() then self:Hide() else self:Show() end
+end
+
+---@return table|nil
+function LWFWindow:Frame()
+    return private.frame
+end
+
+return LWFWindow

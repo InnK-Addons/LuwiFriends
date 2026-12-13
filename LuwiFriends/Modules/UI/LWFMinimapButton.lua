@@ -8,6 +8,9 @@ local LWFConfig = LWFLoader:ImportModule("LWFConfig")
 ---@type LWFLib
 local LWFLib = LWFLoader:ImportModule("LWFLib")
 
+---@type LWFWindow
+local LWFWindow = LWFLoader:ImportModule("LWFWindow")
+
 local ICON = "Interface\\Icons\\INV_ValentinesCandy"
 
 private.dataObject = nil
@@ -30,13 +33,16 @@ function LWFMinimapButton:Initialize()
         label = LWFLib.AddonName,
         icon = ICON,
         OnClick = function(_, button)
-            if button == "LeftButton" then
+            if button == "RightButton" then
                 LWFConfig:Open()
+            elseif not LWF.legacy then
+                LWFWindow:Toggle()
             end
         end,
         OnTooltipShow = function(tooltip)
             tooltip:SetText(LWFLib.Title, 1, 1, 1)
-            tooltip:AddLine("ЛКМ - настройки", 0.9, 0.9, 0.9)
+            tooltip:AddLine("ЛКМ - список друзей", 0.9, 0.9, 0.9)
+            tooltip:AddLine("ПКМ - настройки", 0.9, 0.9, 0.9)
         end,
     })
 
