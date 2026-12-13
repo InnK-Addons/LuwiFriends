@@ -1,0 +1,30 @@
+## Interface: 30300
+## Title: |cfff50e5fLuwi|r|cffffffffFriends|r
+## Notes: Список друзей без ограничения в 50 человек
+## Author: |cfff50e5fNastyaLove|r
+## Version: 0.1.0
+## Dependencies: !InnK-Libs
+## SavedVariables: LWFConfigDB
+## X-InnK: 1
+
+# Loader
+Modules\Libs\LWFLoader.lua
+
+# Core libs
+Modules\Libs\LWFLib.lua
+Modules\Libs\LWFMessageBus.lua
+
+# Config
+Modules\Config\LWFConfigDefaults.lua
+Modules\Config\LWFConfig.lua
+
+# Core
+Modules\Core\LWFDebug.lua
+Modules\Core\LWFEventHandler.lua
+Modules\Core\LWFSlash.lua
+
+# UI
+Modules\UI\LWFMinimapButton.lua
+
+# Main
+LWF.lua
