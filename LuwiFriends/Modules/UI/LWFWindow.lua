@@ -34,6 +34,7 @@ local LWFUnitMenu = LWFLoader:ImportModule("LWFUnitMenu")
 local LONG_AWAY = 60 * 86400
 local NONE = 0
 local NEVER_SEEN = "не в сети, либо не существует"
+local NAME_MAX = 12
 
 private.frame = nil
 private.viewer = nil
@@ -167,7 +168,7 @@ function LWFWindow:OpenAdd(name)
         title = "Добавить друга",
         width = 340,
         fields = {
-            { key = "name", label = "Имя персонажа", value = name or "", placeholder = "Имя на этом реалме" },
+            { key = "name", label = "Имя персонажа", value = name or "", placeholder = "Имя на этом реалме", maxLetters = NAME_MAX },
             { key = "group", type = "select", label = "Группа", options = groups, value = NONE },
             { key = "scope", type = "choice", label = "Друг виден", value = LWFConfig:GetProfileConfig("general.newScope"),
                 options = { { value = "char", text = "Этому персонажу" }, { value = "global", text = "Всем моим" } } },
@@ -221,7 +222,7 @@ local function altSub(v)
         { text = "Добавить персонажа...", icon = "add", onClick = function()
             LWFDialog:Open({
                 title = "Персонаж для " .. v.title,
-                fields = { { key = "name", label = "Имя персонажа" } },
+                fields = { { key = "name", label = "Имя персонажа", maxLetters = NAME_MAX } },
                 okText = "Добавить",
                 onOk = function(val)
                     local ok, err = LWFStore:AddChar(p, val.name)
