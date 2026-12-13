@@ -182,6 +182,7 @@ LWFSkin:Register("fluent", {
         rainbow = M .. "Textures\\rainbow.tga",
     },
     iconSheetSize = 256,
+    iconInset = 4,
     icons = {
         search = { 0, .125, 0, .125 }, add = { .125, .25, 0, .125 }, del = { .25, .375, 0, .125 },
         down = { .375, .5, 0, .125 }, right = { .5, .625, 0, .125 }, globe = { .625, .75, 0, .125 },

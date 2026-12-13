@@ -221,7 +221,7 @@ function LWFSkin:Icon(parent, key, size, role)
     local t = parent:CreateTexture(nil, "OVERLAY")
     t:SetTexture(skin.textures.icons)
     local q = skin.icons[key] or skin.icons.warn
-    local ht = 0.5 / (skin.iconSheetSize or 256)
+    local ht = (skin.iconInset or .5) / (skin.iconSheetSize or 256)
     t:SetTexCoord(q[1] + ht, q[2] - ht, q[3] + ht, q[4] - ht)
     t:SetSize(size, size)
     local c = type(role) == "table" and role or self:Color(role or "icon")
@@ -235,7 +235,7 @@ end
 function LWFSkin:SetIcon(tex, key)
     local skin = self:Get()
     local q = skin.icons[key] or skin.icons.warn
-    local ht = 0.5 / (skin.iconSheetSize or 256)
+    local ht = (skin.iconInset or .5) / (skin.iconSheetSize or 256)
     tex:SetTexCoord(q[1] + ht, q[2] - ht, q[3] + ht, q[4] - ht)
 end
 
