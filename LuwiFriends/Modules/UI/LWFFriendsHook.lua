@@ -20,7 +20,7 @@ local function onShow()
     if private.suppress or not LWFConfig:GetProfileConfig("general.replaceFriendsFrame") then return end
     if not friendsTabShown() then return end
     HideUIPanel(FriendsFrame)
-    LWFWindow:Show()
+    LWFWindow:Toggle()
 end
 
 function LWFFriendsHook:Initialize()
