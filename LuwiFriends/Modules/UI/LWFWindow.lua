@@ -28,6 +28,8 @@ local LWFTrash = LWFLoader:ImportModule("LWFTrash")
 local LWFFriendsHook = LWFLoader:ImportModule("LWFFriendsHook")
 ---@type LWFSettings
 local LWFSettings = LWFLoader:ImportModule("LWFSettings")
+---@type LWFUnitMenu
+local LWFUnitMenu = LWFLoader:ImportModule("LWFUnitMenu")
 
 local LONG_AWAY = 60 * 86400
 local NONE = 0
@@ -286,6 +288,16 @@ local function copyToMine(p, global)
     if p.title then LWFStore:SetTitle(np, p.title) end
 end
 
+local function addForeign(items, char, online)
+    for _, sec in ipairs(LWFUnitMenu:ForeignSections(online)) do
+        local sub = {}
+        for _, it in ipairs(sec.items) do
+            sub[#sub + 1] = { text = it.text, onClick = function() LWFUnitMenu:Invoke(it.value, char, online) end }
+        end
+        items[#items + 1] = { text = sec.title, icon = "folder", sub = sub }
+    end
+end
+
 local function personMenu(v)
     local p, char = v.p, v.char
     local items = {
@@ -293,8 +305,9 @@ local function personMenu(v)
         { text = "Шёпот", icon = "chat", right = char ~= v.title and char or nil, onClick = function() whisper(char) end },
         { text = "Пригласить в группу", icon = "invite", onClick = function() invite(char) end },
         { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(char) end },
-        { separator = true },
     }
+    addForeign(items, char, v.online)
+    items[#items + 1] = { separator = true }
     if p.pseudo or not isMine() then
         items[#items + 1] = { text = "Добавить себе", icon = "add", onClick = function() copyToMine(p, false) end }
         if p.pseudo then
@@ -349,6 +362,7 @@ local function altMenu(v, c)
         { text = "Пригласить в группу", icon = "invite", onClick = function() invite(c) end },
         { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(c) end },
     }
+    addForeign(items, c, charStatus(c) == "online")
     if isMine() and not v.p.pseudo then
         items[#items + 1] = { separator = true }
         if v.p.chars[1] ~= c then
