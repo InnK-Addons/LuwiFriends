@@ -282,6 +282,10 @@ local function copyToMine(p, global)
         LWFDialog:Info(p.chars[1] .. " уже есть в вашем списке.")
         return
     end
+    if not np then
+        if err == "self" then LWFDialog:Info(p.chars[1] .. " - это вы.") end
+        return
+    end
     for i = 2, #p.chars do LWFStore:AddChar(np, p.chars[i]) end
     if p.title then LWFStore:SetTitle(np, p.title) end
 end
