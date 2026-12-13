@@ -5,6 +5,8 @@ local LWFConfig = LWFLoader:CreateModule("LWFConfig")
 local LWFConfigDefaults = LWFLoader:ImportModule("LWFConfigDefaults")
 ---@type LWFMessageBus
 local LWFMessageBus = LWFLoader:ImportModule("LWFMessageBus")
+---@type LWFWindow
+local LWFWindow = LWFLoader:ImportModule("LWFWindow")
 
 local LATEST_DB_VERSION = 1
 
@@ -135,5 +137,5 @@ function LWFConfig:OnProfileChanged()
 end
 
 function LWFConfig:Open()
-    LWFLoader:ImportModule("LWFWindow"):OpenSettings()
+    LWFWindow:OpenSettings()
 end

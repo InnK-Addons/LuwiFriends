@@ -13,6 +13,8 @@ local LWFDebug = LWFLoader:ImportModule("LWFDebug")
 local LWFWindow = LWFLoader:ImportModule("LWFWindow")
 ---@type LWFLegacy
 local LWFLegacy = LWFLoader:ImportModule("LWFLegacy")
+---@type LWFNotify
+local LWFNotify = LWFLoader:ImportModule("LWFNotify")
 
 function LWFSlash:RegisterCommands()
     LWF:RegisterChatCommand("lwf", function(input)
@@ -38,7 +40,7 @@ function LWFSlash:HandleCommand(input)
     elseif cmd == "add" then
         LWFWindow:OpenAdd(rest ~= "" and rest or nil)
     elseif cmd == "move" then
-        LWFLoader:ImportModule("LWFNotify"):ToggleMover()
+        LWFNotify:ToggleMover()
     elseif cmd == "legacy" then
         LWFLegacy:ShowWindow()
     elseif cmd == "minimap" then

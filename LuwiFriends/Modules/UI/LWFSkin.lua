@@ -6,6 +6,8 @@ local private = LWFSkin.private
 local LWFConfig = LWFLoader:ImportModule("LWFConfig")
 ---@type LWFLib
 local LWFLib = LWFLoader:ImportModule("LWFLib")
+---@type LWFMenu
+local LWFMenu = LWFLoader:ImportModule("LWFMenu")
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local MISSING = { 1, 0, 1, 1 }
@@ -664,7 +666,7 @@ function LWFSkin:Dropdown(parent, width, getText, getItems)
     b:SetScript("OnEnter", hl.Show)
     b:SetScript("OnLeave", hl.Hide)
     b:SetScript("OnClick", function(self)
-        LWFLoader:ImportModule("LWFMenu"):Open(getItems(), self)
+        LWFMenu:Open(getItems(), self)
     end)
     function b.Refresh() label:SetText(getText()) end
     b.Refresh()
