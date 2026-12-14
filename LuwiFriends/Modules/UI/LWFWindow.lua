@@ -402,7 +402,19 @@ local function groupMenu(it)
         end }
         items[#items + 1] = { text = "Выше", onClick = function() LWFStore:MoveGroup(it.id, -1) end }
         items[#items + 1] = { text = "Ниже", onClick = function() LWFStore:MoveGroup(it.id, 1) end }
-        items[#items + 1] = { text = "Удалить группу", icon = "del", danger = true, onClick = function() LWFStore:DeleteGroup(it.id) end }
+        items[#items + 1] = { text = "Удалить группу", icon = "del", danger = true, onClick = function()
+            local n = 0
+            for _, p in pairs(LWFStore:Data().people) do
+                if p.group == it.id then n = n + 1 end
+            end
+            LWFDialog:Open({
+                title = "Удалить группу «" .. it.name .. "»?",
+                text = n > 0 and (n .. " " .. LWFLib:Plural(n, "друг перейдёт", "друга перейдут", "друзей перейдут") .. " в «Без группы». Сами друзья не удаляются.") or "В группе никого нет.",
+                okText = "Удалить",
+                danger = true,
+                onOk = function() LWFStore:DeleteGroup(it.id) end,
+            })
+        end }
         items[#items + 1] = { separator = true }
     end
     items[#items + 1] = { text = "Новая группа...", icon = "add", onClick = function() newGroupDialog() end }
