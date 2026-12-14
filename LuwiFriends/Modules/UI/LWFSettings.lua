@@ -48,6 +48,33 @@ local function pickColor()
     })
 end
 
+local function fontItems()
+    local items = {}
+    local ok, lsm = pcall(LibStub, "LibSharedMedia-3.0")
+    if not (ok and lsm) then return items end
+    local current = get("general.font")
+    for _, name in ipairs(lsm:List("font")) do
+        items[#items + 1] = {
+            text = name,
+            font = lsm:Fetch("font", name),
+            check = name == current,
+            onHover = function()
+                local token = {}
+                private.hover = token
+                C_Timer:After(.5, function()
+                    if private.hover == token then LWFSkin:PreviewFont(name) end
+                end)
+            end,
+            onClick = function() LWFConfig:Apply("general.font", name) end,
+        }
+    end
+    items.onClose = function()
+        private.hover = nil
+        LWFSkin:PreviewFont(nil)
+    end
+    return items
+end
+
 local function skinItems()
     local items = {}
     local current = get("general.skin")
@@ -173,6 +200,9 @@ local SECTIONS = {
             { title = "Стиль окна", desc = "Как выглядят окна аддона", make = function(p)
                 return LWFSkin:Dropdown(p, LWFSkin:Size("dropdownMin"), function() return LWFSkin:Get().name or "?" end, skinItems)
             end },
+            { title = "Шрифт", desc = "Для всех окон аддона, из шрифтов, которые есть в игре", make = function(p)
+                return LWFSkin:Dropdown(p, LWFSkin:Size("dropdownMin"), getter("general.font"), fontItems)
+            end },
             { title = "Цвет выделения", desc = "Название, выбранная строка, кнопки", make = function(p)
                 return LWFSkin:Swatches(p, ACCENTS, getter("general.accent"), set("general.accent"), pickColor)
             end, below = true },
@@ -294,6 +324,7 @@ end
 function LWFSettings:Initialize()
     LWFMessageBus.shared:RegisterRepeating("ConfigChanged", function(path)
         if path == nil or path == "general.accent" then LWFSkin:RefreshAccent() end
+        if path == nil or path == "general.font" then LWFSkin:RefreshFonts() end
         if private.page and private.page:IsShown() then LWFSettings:Refresh() end
     end)
     LWFMessageBus.shared:RegisterRepeating("DataChanged", function()

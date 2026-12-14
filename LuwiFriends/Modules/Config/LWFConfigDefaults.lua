@@ -13,6 +13,7 @@ function LWFConfigDefaults:Load()
             general = {
                 skin = "fluent",
                 accent = "FFC3A6FF",
+                font = "Expressway",
                 newScope = "char",
                 serverGlobal = false,
                 replaceFriendsFrame = false,

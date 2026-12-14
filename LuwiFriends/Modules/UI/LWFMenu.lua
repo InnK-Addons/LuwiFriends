@@ -15,12 +15,15 @@ local LWFSkin = LWFLoader:ImportModule("LWFSkin")
 ---@field title boolean|nil
 ---@field separator boolean|nil
 ---@field sub LWFMenuItem[]|nil
+---@field font string|nil
+---@field onHover function|nil
 ---@field onClick function|nil
 
 private.levels = {}
 private.catcher = nil
 
 local PAD = 5
+local MAX = 14
 
 local function closeFrom(level)
     for i = level, #private.levels do
@@ -53,10 +56,25 @@ local function makeLevel(level)
     m.items = {}
     m.seps = {}
     m.level = level
+    m.thumb = CreateFrame("Frame", nil, m)
+    m.thumb:SetWidth(3)
+    m.thumb:SetFrameLevel(m:GetFrameLevel() + 5)
+    LWFSkin:Fill(m.thumb, "OVERLAY", 1.5, "iconSub")
+    m:EnableMouseWheel(true)
+    m:SetScript("OnMouseWheel", function(self, delta)
+        local s = self.scroll
+        if s then LWFMenu:OpenLevel(self.level, s.items, s.anchor, s.below, s.above, s.off - delta * 3) end
+    end)
     m:SetScript("OnHide", function()
         if level == 1 then
             closeFrom(2)
             if private.catcher then private.catcher:Hide() end
+            local fn = m.onClose
+            m.onClose = nil
+            if fn then
+                local ok, err = pcall(fn)
+                if not ok then geterrorhandler()(err) end
+            end
         end
     end)
     if level == 1 then tinsert(UISpecialFrames, m:GetName()) end
@@ -85,6 +103,10 @@ local function makeItem(m)
         if self.item.title or self.item.disabled then return end
         self.hl.Show()
         closeFrom(m.level + 1)
+        if self.item.onHover then
+            local ok, err = pcall(self.item.onHover)
+            if not ok then geterrorhandler()(err) end
+        end
         if self.item.sub then LWFMenu:OpenLevel(m.level + 1, self.item.sub, self) end
     end)
     b:SetScript("OnLeave", function(self) self.hl.Hide() end)
@@ -105,14 +127,32 @@ end
 ---@param anchor table|nil
 ---@param below table|nil
 ---@param above table|nil
-function LWFMenu:OpenLevel(level, items, anchor, below, above)
+---@param off number|nil
+function LWFMenu:OpenLevel(level, items, anchor, below, above, off)
     local m = private.levels[level] or makeLevel(level)
+    if level == 1 then m.onClose = items.onClose end
     for _, b in ipairs(m.items) do b:Hide() end
     for _, s in ipairs(m.seps) do s:Hide() end
     local y, nItem, nSep, width = -PAD, 0, 0, LWFSkin:Size("menuWidth")
     if below then width = math.max(below:GetWidth() + 2 * PAD - 4, 160) end
+    if off and m.scroll then width = math.max(width, m:GetWidth()) end
     local itemH = LWFSkin:Size("menuItem")
-    for _, item in ipairs(items) do
+    local shown = items
+    m.scroll = nil
+    if #items > MAX then
+        if not off then
+            off = 0
+            for i, it in ipairs(items) do
+                if it.check then off = i - math.floor(MAX / 2) end
+            end
+        end
+        off = math.max(0, math.min(off, #items - MAX))
+        shown = {}
+        for i = off + 1, off + MAX do shown[#shown + 1] = items[i] end
+        m.scroll = { items = items, anchor = anchor, below = below, above = above, off = off }
+    end
+    local spec = LWFSkin:Get().text.menu
+    for _, item in ipairs(shown) do
         if item.separator then
             nSep = nSep + 1
             local s = m.seps[nSep]
@@ -137,6 +177,8 @@ function LWFMenu:OpenLevel(level, items, anchor, below, above)
             b:SetPoint("TOPLEFT", PAD, y)
             b:SetPoint("RIGHT", -PAD, 0)
             b.hl.Hide()
+            b.text:SetFont(item.font or LWFSkin:Font(spec.font), spec.size, "")
+            LWFSkin:TrackFont(b.text, not item.font and (spec.font or "regular") or nil)
             b.text:SetText(item.text or "")
             if item.title then
                 LWFSkin:SetTextColor(b.text, "accent")
@@ -167,6 +209,13 @@ function LWFMenu:OpenLevel(level, items, anchor, below, above)
         end
     end
     m:SetSize(width, -y + PAD)
+    if m.scroll then
+        local inner = -y - PAD
+        m.thumb:SetHeight(inner * MAX / #items)
+        m.thumb:ClearAllPoints()
+        m.thumb:SetPoint("TOPRIGHT", -2, -PAD - inner * off / #items)
+    end
+    m.thumb:SetShown(m.scroll ~= nil)
     m:ClearAllPoints()
     if anchor then
         m:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 6, PAD)

@@ -15,6 +15,7 @@ local MISSING = { 1, 0, 1, 1 }
 private.skins = {}
 private.order = {}
 private.tracked = setmetatable({}, { __mode = "k" })
+private.texts = setmetatable({}, { __mode = "k" })
 
 local function isAccent(role)
     return type(role) == "string" and (role == "accent" or role == "accentSoft" or role == "accentTint")
@@ -63,6 +64,35 @@ end
 function LWFSkin:Get()
     local id = LWFConfig.db and LWFConfig:GetProfileConfig("general.skin")
     return private.skins[id] or private.skins.fluent or private.skins[private.order[1]]
+end
+
+---@param kind string|nil
+---@return string
+function LWFSkin:Font(kind)
+    local name = private.preview or (LWFConfig.db and LWFConfig:GetProfileConfig("general.font"))
+    local ok, lsm = pcall(LibStub, "LibSharedMedia-3.0")
+    local path = ok and lsm and name and lsm:Fetch("font", name, true)
+    return path or self:Get().fonts[kind or "regular"]
+end
+
+---@param name string|nil
+function LWFSkin:PreviewFont(name)
+    if private.preview == name then return end
+    private.preview = name
+    self:RefreshFonts()
+end
+
+---@param fs table
+---@param kind string|nil
+function LWFSkin:TrackFont(fs, kind)
+    private.texts[fs] = kind
+end
+
+function LWFSkin:RefreshFonts()
+    for fs, kind in pairs(private.texts) do
+        local _, size, flags = fs:GetFont()
+        if size then fs:SetFont(self:Font(kind), size, flags) end
+    end
 end
 
 ---@param role string
@@ -180,7 +210,8 @@ function LWFSkin:Text(parent, role, text, layer)
     local skin = self:Get()
     local spec = skin.text[role] or skin.text.body
     local f = parent:CreateFontString(nil, layer or "OVERLAY")
-    f:SetFont(skin.fonts[spec.font or "regular"], spec.size, spec.flags or "")
+    f:SetFont(self:Font(spec.font), spec.size, spec.flags or "")
+    private.texts[f] = spec.font or "regular"
     self:SetTextColor(f, spec.color or "text")
     f:SetShadowOffset(0, 0)
     f:SetJustifyH("LEFT")
@@ -429,7 +460,8 @@ function LWFSkin:Input(parent, opts)
     local e = CreateFrame("EditBox", nil, box)
     e:SetAutoFocus(false)
     local skin = self:Get()
-    e:SetFont(skin.fonts.regular, skin.text.body.size, "")
+    e:SetFont(self:Font("regular"), skin.text.body.size, "")
+    private.texts[e] = "regular"
     local tc = self:Color("text")
     e:SetTextColor(tc[1], tc[2], tc[3], 1)
     e:SetMaxLetters(opts.maxLetters or 120)
@@ -586,7 +618,7 @@ function LWFSkin:Segment(parent, options, get, set)
             local on = b.value == v
             b.on.SetShown(on)
             local spec = skin.text[on and "segmentOn" or "segment"]
-            b.text:SetFont(skin.fonts[spec.font], spec.size, "")
+            b.text:SetFont(LWFSkin:Font(spec.font), spec.size, "")
             LWFSkin:SetTextColor(b.text, spec.color)
         end
     end

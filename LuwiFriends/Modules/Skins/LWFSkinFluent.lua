@@ -374,3 +374,6 @@ LWFSkin:Register("fluent", {
     toasts = TOASTS,
     toastStyles = { { id = "card", name = "Карточка" }, { id = "pill", name = "Таблетка" }, { id = "strip", name = "Полоска" } },
 })
+
+local ok, lsm = pcall(LibStub, "LibSharedMedia-3.0")
+if ok and lsm then lsm:Register("font", "Expressway", M .. "Fonts\\Expressway.ttf") end
