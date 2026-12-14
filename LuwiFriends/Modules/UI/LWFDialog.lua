@@ -26,7 +26,7 @@ local function ensureFrame()
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     f:Hide()
     LWFSkin:Box(f, "window")
-    f.title = LWFSkin:Text(f, "title")
+    f.title = LWFSkin:Text(f, "heading")
     f.title:SetPoint("TOPLEFT", PAD, -14)
     tinsert(UISpecialFrames, f:GetName())
     private.frame = f

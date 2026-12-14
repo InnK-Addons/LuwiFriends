@@ -847,7 +847,7 @@ function private.updateDrop()
             f.drop:Show()
             LWFSkin:SetTextColor(target.head.name, "accent")
             private.lit = target.head
-            hint = "→ " .. target.head.item.name
+            hint = "» " .. target.head.item.name
         end
     elseif target and d.kind == "group" and target.id ~= d.id then
         local order = private.spanOrder
