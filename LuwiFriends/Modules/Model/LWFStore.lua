@@ -11,6 +11,12 @@ local LWFConfig = LWFLoader:ImportModule("LWFConfig")
 
 local DB_VERSION = 1
 local TRASH_SECONDS = 7 * 86400
+LWFStore.GROUP_NAME_MAX = 24
+
+local function groupName(name)
+    name = name and name:match("^%s*(.-)%s*$") or ""
+    return (LWFLib:Cut(name, LWFStore.GROUP_NAME_MAX):match("^(.-)%s*$"))
+end
 
 ---@class LWFPerson
 ---@field id number
@@ -47,6 +53,10 @@ function LWFStore:Initialize()
     R.snapshots = R.snapshots or {}
     R.ungrouped = R.ungrouped or { collapsed = false }
     LWFDataDB.realms[realm] = R
+    for _, g in pairs(R.groups) do
+        local short = groupName(g.name)
+        if short ~= "" then g.name = short end
+    end
     private.R = R
     private.me = LWFLib:Me()
     self:PurgeTrash()
@@ -290,7 +300,7 @@ end
 ---@param name string
 ---@return table|nil
 function LWFStore:CreateGroup(name)
-    name = name and name:match("^%s*(.-)%s*$") or ""
+    name = groupName(name)
     if name == "" then return nil end
     local R = private.R
     local maxOrder = 0
@@ -309,7 +319,7 @@ end
 ---@param name string
 function LWFStore:RenameGroup(id, name)
     local g = private.R.groups[id]
-    name = name and name:match("^%s*(.-)%s*$") or ""
+    name = groupName(name)
     if not g or name == "" then return end
     g.name = name
     changed()

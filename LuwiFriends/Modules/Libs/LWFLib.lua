@@ -91,6 +91,19 @@ function LWFLib:NormalizeName(name)
     return upperFirst .. self:Lower(rest)
 end
 
+---@param s string
+---@param n number
+---@return string
+function LWFLib:Cut(s, n)
+    local count, last = 0, 0
+    for pos, ch in s:gmatch("()([%z\1-\127\192-\255][\128-\191]*)") do
+        count = count + 1
+        if count > n then return s:sub(1, last) end
+        last = pos + #ch - 1
+    end
+    return s
+end
+
 ---@param name string
 ---@return string|nil
 function LWFLib:NameError(name)

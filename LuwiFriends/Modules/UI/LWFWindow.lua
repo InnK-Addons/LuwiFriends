@@ -199,7 +199,7 @@ end
 local function newGroupDialog(onCreated)
     LWFDialog:Open({
         title = "Новая группа",
-        fields = { { key = "name", label = "Название", placeholder = "Например, Рейд" } },
+        fields = { { key = "name", label = "Название", placeholder = "Например, Рейд", maxLetters = LWFStore.GROUP_NAME_MAX } },
         okText = "Создать",
         onOk = function(v)
             local g = LWFStore:CreateGroup(v.name)
@@ -395,7 +395,7 @@ local function groupMenu(it)
         items[#items + 1] = { text = "Переименовать...", icon = "note", onClick = function()
             LWFDialog:Open({
                 title = "Группа",
-                fields = { { key = "name", value = it.name } },
+                fields = { { key = "name", value = it.name, maxLetters = LWFStore.GROUP_NAME_MAX } },
                 okText = "Сохранить",
                 onOk = function(v) LWFStore:RenameGroup(it.id, v.name) end,
             })
