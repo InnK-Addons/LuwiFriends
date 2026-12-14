@@ -419,6 +419,9 @@ local function groupRow(parent)
     b.name:SetPoint("LEFT", 23, -3)
     b.count = LWFSkin:Text(b, "count")
     b.count:SetPoint("LEFT", b.name, "RIGHT", 5, 0)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) private.startDrag("group", self) end)
+    b:SetScript("OnDragStop", function() private.finishDrag() end)
     b:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
             local menu = groupMenu(self.item)
@@ -456,6 +459,9 @@ local function personRow(parent)
     b.flags = { LWFSkin:Icon(b, "server", LWFSkin:Size("iconSmall"), "iconSub"), LWFSkin:Icon(b, "globe", LWFSkin:Size("iconSmall"), "iconSub") }
     b:SetScript("OnEnter", function(self) self.hl.Show() end)
     b:SetScript("OnLeave", function(self) if private.selected ~= self.v.p.id then self.hl.Hide() end end)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) private.startDrag("person", self) end)
+    b:SetScript("OnDragStop", function() private.finishDrag() end)
     b:SetScript("OnClick", function(self, button)
         if button == "RightButton" then
             LWFMenu:Open(personMenu(self.v))
@@ -655,6 +661,248 @@ local function statusMenu()
     return items
 end
 
+local function groupOf(p)
+    return p.group and LWFStore:Data().groups[p.group] and p.group or NONE
+end
+
+local function dropUI()
+    local f = private.frame
+    if f.drop then return end
+    local body = f.scroll:GetParent()
+    local d = CreateFrame("Frame", nil, body)
+    d:SetFrameLevel(body:GetFrameLevel())
+    LWFSkin:Box(d, "dropTarget")
+    LWFSkin:Fill(d, "OVERLAY", 7, "accentTint", 1)
+    d:Hide()
+    f.drop = d
+    local ins = CreateFrame("Frame", nil, f.child)
+    ins:SetFrameLevel(f.child:GetFrameLevel() + 10)
+    ins:SetHeight(8)
+    local line = CreateFrame("Frame", nil, ins)
+    line:SetHeight(2)
+    line:SetPoint("LEFT", 4, 0)
+    line:SetPoint("RIGHT", 0, 0)
+    LWFSkin:Fill(line, "OVERLAY", 0, "accent")
+    local knob = CreateFrame("Frame", nil, ins)
+    knob:SetSize(8, 8)
+    knob:SetPoint("LEFT", 0, 0)
+    LWFSkin:Fill(knob, "OVERLAY", 4, "accent")
+    ins:Hide()
+    f.ins = ins
+    local g = CreateFrame("Frame", nil, UIParent)
+    g:SetFrameStrata("TOOLTIP")
+    g:SetHeight(30)
+    g:SetScale(f:GetScale())
+    LWFSkin:Box(g, "menu")
+    g.dot = LWFSkin:Dot(g, LWFSkin:Size("dot"))
+    g.dot:SetPoint("CENTER", g, "LEFT", 14, 0)
+    g.chev = LWFSkin:Icon(g, "down", LWFSkin:Size("chevron"), { 1, 1, 1, .75 })
+    g.chev:SetPoint("CENTER", g, "LEFT", 14, 0)
+    g.name = LWFSkin:Text(g, "name")
+    g.name:SetPoint("LEFT", 26, 0)
+    g.hint = LWFSkin:Text(g, "hint")
+    g.hint:SetPoint("LEFT", g.name, "RIGHT", 6, 0)
+    g:SetScript("OnUpdate", function(self, elapsed) private.dragUpdate(self, elapsed) end)
+    g:Hide()
+    f.ghost = g
+    for _, side in ipairs({ "TOP", "BOTTOM" }) do
+        local t = f.scroll:CreateTexture(nil, "OVERLAY")
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        t:SetHeight(40)
+        t:SetPoint(side .. "LEFT", f.scroll, side .. "LEFT", 0, 0)
+        t:SetPoint(side .. "RIGHT", f.scroll, side .. "RIGHT", 0, 0)
+        t:Hide()
+        f["edge" .. side] = t
+    end
+end
+
+local function ghostSize(g)
+    g:SetWidth(math.floor(26 + g.name:GetStringWidth() + (g.hint:GetText() ~= "" and (6 + g.hint:GetStringWidth()) or 0) + 14 + .5))
+end
+
+function private.startDrag(kind, b)
+    local f = private.frame
+    if not f or not isMine() then return end
+    if kind == "person" and b.v.p.pseudo then return end
+    if kind == "group" and (b.item.id == NONE or private.search ~= "") then return end
+    dropUI()
+    LWFMenu:Close()
+    private.drag = { kind = kind, p = kind == "person" and b.v.p or nil, id = kind == "group" and b.item.id or nil }
+    local g = f.ghost
+    g:SetScale(f:GetScale())
+    if kind == "person" then
+        g.dot:SetOnline(b.v.online)
+        g.dot:SetShown(true)
+        g.chev:Hide()
+        g.name:SetText(b.v.title)
+        local r, gg, bl = classColor(b.v.char)
+        g.name:SetTextColor(r, gg, bl, 1)
+    else
+        g.dot:SetShown(false)
+        g.chev:Show()
+        g.name:SetText(b.item.name)
+        LWFSkin:SetTextColor(g.name, "textGroup")
+    end
+    g.hint:SetText("")
+    ghostSize(g)
+    g:Show()
+    LWFWindow:Refresh()
+end
+
+local function clearDrop()
+    local f = private.frame
+    if private.lit then
+        LWFSkin:SetTextColor(private.lit.name, "textGroup")
+        private.lit = nil
+    end
+    if f and f.drop then
+        f.drop:Hide()
+        f.ins:Hide()
+    end
+end
+
+function private.updateDrop()
+    local d, f = private.drag, private.frame
+    if not d or not f or not f.drop then return end
+    clearDrop()
+    d.target, d.before = nil, nil
+    local hint = ""
+    local target
+    if MouseIsOver(f.scroll) then
+        local _, cy = GetCursorPosition()
+        cy = cy / f.child:GetEffectiveScale()
+        for _, s in ipairs(private.spanOrder or {}) do
+            local top, bottom = s.head:GetTop(), s.last:GetBottom()
+            if top and bottom and cy <= top and cy >= bottom then
+                target = s
+                d.mid = (top + bottom) / 2 < cy
+                break
+            end
+        end
+    end
+    if target and d.kind == "person" then
+        if target.id ~= groupOf(d.p) then
+            d.target = target.id
+            local st, sb = f.scroll:GetTop(), f.scroll:GetBottom()
+            local topRef = target.head:GetTop() + 2 > st and f.scroll or target.head
+            local bottomRef = target.last:GetBottom() - 2 < sb and f.scroll or target.last
+            f.drop:ClearAllPoints()
+            f.drop:SetPoint("LEFT", f.scroll, "LEFT", 3, 0)
+            f.drop:SetPoint("RIGHT", f.scroll, "RIGHT", -3, 0)
+            f.drop:SetPoint("TOP", topRef, "TOP", 0, topRef == f.scroll and 0 or 2)
+            f.drop:SetPoint("BOTTOM", bottomRef, "BOTTOM", 0, bottomRef == f.scroll and 0 or -2)
+            f.drop:Show()
+            LWFSkin:SetTextColor(target.head.name, "accent")
+            private.lit = target.head
+            hint = "→ " .. target.head.item.name
+        end
+    elseif target and d.kind == "group" and target.id ~= d.id then
+        local order = private.spanOrder
+        local before
+        if target.id == NONE or not d.mid then
+            for i, s in ipairs(order) do
+                if s == target then
+                    before = order[i + 1] and order[i + 1].id
+                    break
+                end
+            end
+            if target.id == NONE then before = NONE end
+        else
+            before = target.id
+        end
+        local cur
+        for i, s in ipairs(order) do
+            if s.id == d.id then
+                cur = order[i + 1] and order[i + 1].id
+                break
+            end
+        end
+        if before ~= cur and before ~= d.id then
+            d.target = true
+            d.before = before
+            local anchor = before and private.spans[before]
+            f.ins:ClearAllPoints()
+            if anchor then
+                f.ins:SetPoint("LEFT", anchor.head, "TOPLEFT", 2, 0)
+                f.ins:SetPoint("RIGHT", anchor.head, "TOPRIGHT", -2, 0)
+            else
+                local last = order[#order]
+                f.ins:SetPoint("LEFT", last.last, "BOTTOMLEFT", 2, 0)
+                f.ins:SetPoint("RIGHT", last.last, "BOTTOMRIGHT", -2, 0)
+            end
+            f.ins:Show()
+        end
+    end
+    if f.ghost.hint:GetText() ~= hint then
+        f.ghost.hint:SetText(hint)
+        ghostSize(f.ghost)
+    end
+end
+
+function private.dragUpdate(g, elapsed)
+    local d, f = private.drag, private.frame
+    if not d or not f then
+        g:Hide()
+        return
+    end
+    if not IsMouseButtonDown("LeftButton") then
+        private.finishDrag()
+        return
+    end
+    local x, y = GetCursorPosition()
+    local gs = g:GetEffectiveScale()
+    g:ClearAllPoints()
+    g:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / gs + 14, y / gs - 6)
+    local s = f.scroll
+    local ss = s:GetEffectiveScale()
+    local sx, sy = x / ss, y / ss
+    local dir = 0
+    local left, right, top, bottom = s:GetLeft(), s:GetRight(), s:GetTop(), s:GetBottom()
+    if left and sx >= left and sx <= right then
+        if sy <= bottom + 28 and sy >= bottom - 24 then
+            dir = 1
+        elseif sy >= top - 28 and sy <= top + 24 then
+            dir = -1
+        end
+    end
+    local maxScroll = math.max(0, f.child:GetHeight() - s:GetHeight())
+    if (dir == 1 and private.scroll >= maxScroll) or (dir == -1 and private.scroll <= 0) then dir = 0 end
+    if dir ~= 0 then setScroll(private.scroll + dir * 360 * elapsed) end
+    local c = LWFSkin:Color("accent")
+    for side, on in pairs({ TOP = dir == -1, BOTTOM = dir == 1 }) do
+        local t = f["edge" .. side]
+        if on then
+            if side == "BOTTOM" then
+                t:SetGradientAlpha("VERTICAL", c[1], c[2], c[3], .22, c[1], c[2], c[3], 0)
+            else
+                t:SetGradientAlpha("VERTICAL", c[1], c[2], c[3], 0, c[1], c[2], c[3], .22)
+            end
+        end
+        t:SetShown(on)
+    end
+    private.updateDrop()
+end
+
+function private.finishDrag(cancel)
+    local d, f = private.drag, private.frame
+    if not d then return end
+    private.drag = nil
+    if f then
+        f.ghost:Hide()
+        f.edgeTOP:Hide()
+        f.edgeBOTTOM:Hide()
+    end
+    clearDrop()
+    if not cancel and d.target then
+        if d.kind == "person" then
+            LWFStore:SetGroup(d.p, d.target ~= NONE and d.target or nil)
+        else
+            LWFStore:PlaceGroup(d.id, d.before ~= NONE and d.before or nil)
+        end
+    end
+    LWFWindow:Refresh()
+end
+
 function LWFWindow:Refresh()
     local f = private.frame
     if not f or not f:IsShown() or private.settings then return end
@@ -666,23 +914,34 @@ function LWFWindow:Refresh()
     local items, online, total = build()
     local child = f.child
     local y = -6
+    local drag = private.drag
+    private.spans, private.spanOrder = {}, {}
+    local span
     for _, it in ipairs(items) do
         local b
         if it.type == "group" then
             b = acquire("group", child, groupRow)
             b.item = it
             b.name:SetText(it.name)
+            LWFSkin:SetTextColor(b.name, "textGroup")
             b.count:SetText(it.id == NONE and it.total or (it.online .. "/" .. it.total))
             LWFSkin:SetIcon(b.chev, it.collapsed and "right" or "down")
+            b:SetAlpha(drag and drag.kind == "group" and drag.id == it.id and .35 or 1)
+            span = { id = it.id, head = b, last = b }
+            private.spans[it.id] = span
+            private.spanOrder[#private.spanOrder + 1] = span
         elseif it.type == "person" then
             b = acquire("person", child, personRow)
             b.v = it.v
             paintPerson(b, it.v)
+            b:SetAlpha(drag and drag.kind == "person" and drag.p == it.v.p and .35 or 1)
+            if span then span.last = b end
         else
             b = acquire("alt", child, altRow)
             b.v = it.v
             b.char = it.char
             paintAlt(b, it)
+            if span then span.last = b end
         end
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", child, "TOPLEFT", 6, y)
@@ -714,6 +973,7 @@ function LWFWindow:Refresh()
     f.badge:SetShown(trash > 0)
     f.badgeText:SetText(trash)
     setScroll(private.scroll)
+    if drag then private.updateDrop() end
 end
 
 local function scheduleRefresh()
@@ -915,6 +1175,7 @@ local function create()
         LWFWindow:Refresh()
     end)
     f:SetScript("OnHide", function()
+        private.finishDrag(true)
         f.search:ClearFocus()
         LWFMenu:Close()
         LWFTrash:Hide()

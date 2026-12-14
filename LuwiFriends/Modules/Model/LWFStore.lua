@@ -343,6 +343,30 @@ function LWFStore:MoveGroup(id, dir)
     end
 end
 
+---@param id number
+---@param before number|nil
+function LWFStore:PlaceGroup(id, before)
+    local list = self:Groups()
+    local moving
+    for i, g in ipairs(list) do
+        if g.id == id then
+            moving = table.remove(list, i)
+            break
+        end
+    end
+    if not moving then return end
+    local at = #list + 1
+    for i, g in ipairs(list) do
+        if g.id == before then
+            at = i
+            break
+        end
+    end
+    table.insert(list, at, moving)
+    for i, g in ipairs(list) do g.order = i end
+    changed()
+end
+
 ---@param id number|nil
 function LWFStore:ToggleGroup(id)
     local g = id and private.R.groups[id] or private.R.ungrouped

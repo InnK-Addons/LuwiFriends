@@ -17,7 +17,7 @@ private.order = {}
 private.tracked = setmetatable({}, { __mode = "k" })
 
 local function isAccent(role)
-    return type(role) == "string" and (role == "accent" or role == "accentSoft")
+    return type(role) == "string" and (role == "accent" or role == "accentSoft" or role == "accentTint")
 end
 
 ---@param obj table
@@ -68,9 +68,9 @@ end
 ---@param role string
 ---@return table
 function LWFSkin:Color(role)
-    if role == "accent" or role == "accentSoft" then
+    if isAccent(role) then
         local r, g, b = LWFLib:HexToRGBA(LWFConfig.db and LWFConfig:GetProfileConfig("general.accent") or "FFC3A6FF")
-        return { r, g, b, role == "accentSoft" and .22 or 1 }
+        return { r, g, b, role == "accentSoft" and .22 or (role == "accentTint" and .08 or 1) }
     end
     return self:Get().colors[role] or MISSING
 end
