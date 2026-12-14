@@ -32,18 +32,6 @@ local function statusText(d)
     return "|cff9a9a9eвышел из игры|r"
 end
 
-local function nameWithAlt(S, parent, d, role)
-    local cr, cg, cb = classRGB(d.class)
-    local n = S:Text(parent, role or "name", d.title)
-    n:SetTextColor(cr, cg, cb, 1)
-    local alt
-    if d.char and d.char ~= d.title then
-        alt = S:Text(parent, "who", d.char)
-        alt:SetPoint("BOTTOMLEFT", n, "BOTTOMRIGHT", 4, 1)
-    end
-    return n, alt
-end
-
 local function actionButton(S, parent, key, fn)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(28, 26)
@@ -59,27 +47,25 @@ local TOAST_SHADOW = { steps = { .05, .08, .11 }, radius = 16, step = 3, spread 
 
 local TOASTS = {}
 
-function TOASTS.card(S, f, d, act)
+local function buildCard(S, f)
     f:SetSize(300, 58)
+    f:EnableMouse(true)
     S:Box(f, "toast")
-    local cr, cg, cb = classRGB(d.class)
+    local u = {}
     local circle = S:Get().textures.circle
     local av = CreateFrame("Frame", nil, f)
     av:SetSize(34, 34)
     av:SetPoint("LEFT", 12, 1)
-    local ring = av:CreateTexture(nil, "ARTWORK")
-    ring:SetTexture(circle)
-    ring:SetAllPoints()
-    ring:SetVertexColor(cr, cg, cb, .7)
-    local inner = av:CreateTexture(nil, "OVERLAY")
-    inner:SetTexture(circle)
-    inner:SetSize(31, 31)
-    inner:SetPoint("CENTER")
-    inner:SetVertexColor(BG[1] + (cr - BG[1]) * .16, BG[2] + (cg - BG[2]) * .16, BG[3] + (cb - BG[3]) * .16, 1)
-    local letter = S:Text(av, "title", firstLetter(d.title))
-    letter:SetDrawLayer("OVERLAY", 7)
-    letter:SetTextColor(cr, cg, cb, 1)
-    letter:SetPoint("CENTER", 0, 0)
+    u.ring = av:CreateTexture(nil, "ARTWORK")
+    u.ring:SetTexture(circle)
+    u.ring:SetAllPoints()
+    u.inner = av:CreateTexture(nil, "OVERLAY")
+    u.inner:SetTexture(circle)
+    u.inner:SetSize(31, 31)
+    u.inner:SetPoint("CENTER")
+    u.letter = S:Text(av, "title")
+    u.letter:SetDrawLayer("OVERLAY", 7)
+    u.letter:SetPoint("CENTER", 0, 0)
     local dotFrame = CreateFrame("Frame", nil, av)
     dotFrame:SetSize(14, 14)
     dotFrame:SetPoint("CENTER", av, "BOTTOMRIGHT", -4, 4)
@@ -87,84 +73,130 @@ function TOASTS.card(S, f, d, act)
     dotRing:SetTexture(circle)
     dotRing:SetAllPoints()
     dotRing:SetVertexColor(BG[1], BG[2], BG[3], 1)
-    local dot = dotFrame:CreateTexture(nil, "OVERLAY")
-    dot:SetTexture(circle)
-    dot:SetSize(10, 10)
-    dot:SetPoint("CENTER")
-    local dc = S:Color(d.online and "online" or "offline")
-    dot:SetVertexColor(dc[1], dc[2], dc[3], d.online and 1 or .6)
-    local n = nameWithAlt(S, f, d)
-    n:SetPoint("TOPLEFT", av, "TOPRIGHT", 12, -1)
-    local s = S:Text(f, "sub", statusText(d))
-    s:SetPoint("TOPLEFT", n, "BOTTOMLEFT", 0, -2)
-    if d.online then
-        local inv = actionButton(S, f, "invite", act.invite)
-        inv:SetPoint("RIGHT", -12, 0)
-        local wh = actionButton(S, f, "chat", act.whisper)
-        wh:SetPoint("RIGHT", inv, "LEFT", -4, 0)
-        s:SetPoint("RIGHT", wh, "LEFT", -8, 0)
-    else
-        s:SetPoint("RIGHT", -30, 0)
-        local x = S:IconButton(f, "close", 9, act.close)
-        x:SetSize(20, 20)
-        x:SetPoint("TOPRIGHT", -6, -6)
-        x:SetAlpha(0)
-        f:HookScript("OnEnter", function() x:SetAlpha(1) end)
-        f:HookScript("OnLeave", function() if not MouseIsOver(f) then x:SetAlpha(0) end end)
-        f:EnableMouse(true)
-    end
-    s:SetJustifyH("LEFT")
-    s:SetHeight(16)
-    local bar = f:CreateTexture(nil, "OVERLAY")
-    bar:SetTexture("Interface\\Buttons\\WHITE8X8")
+    u.dot = dotFrame:CreateTexture(nil, "OVERLAY")
+    u.dot:SetTexture(circle)
+    u.dot:SetSize(10, 10)
+    u.dot:SetPoint("CENTER")
+    u.name = S:Text(f, "name")
+    u.name:SetPoint("TOPLEFT", av, "TOPRIGHT", 12, -1)
+    u.alt = S:Text(f, "who")
+    u.alt:SetPoint("BOTTOMLEFT", u.name, "BOTTOMRIGHT", 4, 1)
+    u.status = S:Text(f, "sub")
+    u.status:SetJustifyH("LEFT")
+    u.status:SetHeight(16)
+    u.inv = actionButton(S, f, "invite", function() f.act.invite() end)
+    u.inv:SetPoint("RIGHT", -12, 0)
+    u.wh = actionButton(S, f, "chat", function() f.act.whisper() end)
+    u.wh:SetPoint("RIGHT", u.inv, "LEFT", -4, 0)
+    u.x = S:IconButton(f, "close", 9, function() f.act.close() end)
+    u.x:SetSize(20, 20)
+    u.x:SetPoint("TOPRIGHT", -6, -6)
+    f:HookScript("OnEnter", function() u.x:SetAlpha(1) end)
+    f:HookScript("OnLeave", function() if not MouseIsOver(f) then u.x:SetAlpha(0) end end)
+    u.bar = f:CreateTexture(nil, "OVERLAY")
+    u.bar:SetTexture("Interface\\Buttons\\WHITE8X8")
     local ac = S:Color("accent")
-    bar:SetVertexColor(ac[1], ac[2], ac[3], .8)
-    bar:SetHeight(2)
-    bar:SetPoint("BOTTOMLEFT", 5, 1)
-    local full = 300 - 10
-    return { duration = 6, life = function(p) bar:SetWidth(math.max(1, full * p)) end }
+    u.bar:SetVertexColor(ac[1], ac[2], ac[3], .8)
+    u.bar:SetHeight(2)
+    u.bar:SetPoint("BOTTOMLEFT", 5, 1)
+    return u
 end
 
-function TOASTS.pill(S, f, d)
+function TOASTS.card(S, f, d, act)
+    f.act = act
+    local u = f.lwfCard or buildCard(S, f)
+    f.lwfCard = u
+    local cr, cg, cb = classRGB(d.class)
+    u.ring:SetVertexColor(cr, cg, cb, .7)
+    u.inner:SetVertexColor(BG[1] + (cr - BG[1]) * .16, BG[2] + (cg - BG[2]) * .16, BG[3] + (cb - BG[3]) * .16, 1)
+    u.letter:SetText(firstLetter(d.title))
+    u.letter:SetTextColor(cr, cg, cb, 1)
+    local dc = S:Color(d.online and "online" or "offline")
+    u.dot:SetVertexColor(dc[1], dc[2], dc[3], d.online and 1 or .6)
+    u.name:SetText(d.title)
+    u.name:SetTextColor(cr, cg, cb, 1)
+    local hasAlt = d.char and d.char ~= d.title
+    u.alt:SetText(hasAlt and d.char or "")
+    u.alt:SetShown(hasAlt)
+    u.status:SetText(statusText(d))
+    u.status:ClearAllPoints()
+    u.status:SetPoint("TOPLEFT", u.name, "BOTTOMLEFT", 0, -2)
+    u.inv:SetShown(d.online)
+    u.wh:SetShown(d.online)
+    u.x:SetShown(not d.online)
+    u.x:SetAlpha(0)
+    if d.online then
+        u.status:SetPoint("RIGHT", u.wh, "LEFT", -8, 0)
+    else
+        u.status:SetPoint("RIGHT", -30, 0)
+    end
+    local full = 300 - 10
+    u.bar:SetWidth(full)
+    return { duration = 6, life = function(p) u.bar:SetWidth(math.max(1, full * p)) end }
+end
+
+local function buildPill(S, f)
     S:Box(f, "toastPill")
     local df = CreateFrame("Frame", nil, f)
     df:SetAllPoints()
-    local dot = S:Dot(df, 8)
-    dot:SetPoint("CENTER", df, "LEFT", 15, 0)
-    dot:SetOnline(d.online)
+    local u = {}
+    u.dot = S:Dot(df, 8)
+    u.dot:SetPoint("CENTER", df, "LEFT", 15, 0)
+    u.name = S:Text(df, "name")
+    u.name:SetPoint("LEFT", 28, 0)
+    u.tail = S:Text(df, "sub")
+    u.tail:SetPoint("LEFT", u.name, "RIGHT", 8, 0)
+    return u
+end
+
+function TOASTS.pill(S, f, d)
+    local u = f.lwfPill or buildPill(S, f)
+    f.lwfPill = u
+    u.dot:SetOnline(d.online)
     local cr, cg, cb = classRGB(d.class)
-    local n = S:Text(df, "name", d.title)
-    n:SetTextColor(cr, cg, cb, 1)
-    n:SetPoint("LEFT", 28, 0)
-    local tail = d.online and ("в сети" .. (d.char and d.char ~= d.title and (" · " .. d.char) or "")) or "вышел"
-    local s = S:Text(df, "sub", tail)
-    s:SetPoint("LEFT", n, "RIGHT", 8, 0)
-    f:SetSize(math.floor(28 + n:GetStringWidth() + 8 + s:GetStringWidth() + 16 + .5), 32)
+    u.name:SetText(d.title)
+    u.name:SetTextColor(cr, cg, cb, 1)
+    u.tail:SetText(d.online and ("в сети" .. (d.char and d.char ~= d.title and (" · " .. d.char) or "")) or "вышел")
+    f:SetSize(math.floor(28 + u.name:GetStringWidth() + 8 + u.tail:GetStringWidth() + 16 + .5), 32)
     return { duration = 4 }
 end
 
-function TOASTS.strip(S, f, d)
-    local two = d.online and true or false
-    f:SetSize(260, two and 46 or 32)
+local function buildStrip(S, f)
     S:Fill(f, "BACKGROUND", 12, { 0, 0, 0, .08 }, -5, -4)
     S:Fill(f, "ARTWORK", 6, { BG[1], BG[2], BG[3], .93 })
-    local bar = CreateFrame("Frame", nil, f)
-    bar:SetSize(3, (two and 46 or 32) - 16)
-    bar:SetPoint("LEFT", 0, 0)
-    S:Fill(bar, "OVERLAY", 1.5, d.online and "online" or { 1, 1, 1, .3 })
+    local u = {}
+    u.bar = CreateFrame("Frame", nil, f)
+    u.bar:SetPoint("LEFT", 0, 0)
+    u.barFill = S:Fill(u.bar, "OVERLAY", 1.5, "online")
+    u.name = S:Text(f, "name")
+    u.verb = S:Text(f, "sub")
+    u.verb:SetPoint("BOTTOMLEFT", u.name, "BOTTOMRIGHT", 5, 0)
+    u.where = S:Text(f, "sub")
+    u.where:SetPoint("TOPLEFT", u.name, "BOTTOMLEFT", 0, -2)
+    return u
+end
+
+function TOASTS.strip(S, f, d)
+    local u = f.lwfStrip or buildStrip(S, f)
+    f.lwfStrip = u
+    local two = d.online and true or false
+    local h = two and 46 or 32
+    f:SetSize(260, h)
+    u.bar:SetSize(3, h - 16)
+    u.barFill.SetColor(d.online and "online" or { 1, 1, 1, .3 })
     local cr, cg, cb = classRGB(d.class)
-    local n = S:Text(f, "name", d.title)
-    n:SetTextColor(cr, cg, cb, 1)
-    n:SetPoint("TOPLEFT", 14, two and -8 or -9)
-    local verb = S:Text(f, "sub", d.online and "входит в игру" or "выходит из игры")
-    verb:SetPoint("BOTTOMLEFT", n, "BOTTOMRIGHT", 5, 0)
+    u.name:SetText(d.title)
+    u.name:SetTextColor(cr, cg, cb, 1)
+    u.name:ClearAllPoints()
+    u.name:SetPoint("TOPLEFT", 14, two and -8 or -9)
+    u.verb:SetText(d.online and "входит в игру" or "выходит из игры")
     if two then
         local where = {}
         if d.char and d.char ~= d.title then where[#where + 1] = d.char end
         if d.zone and d.zone ~= "" then where[#where + 1] = d.zone end
-        local s = S:Text(f, "sub", table.concat(where, " · "))
-        s:SetPoint("TOPLEFT", n, "BOTTOMLEFT", 0, -2)
+        u.where:SetText(table.concat(where, " · "))
     end
+    u.where:SetShown(two)
     return { duration = 5 }
 end
 local WINDOW_SHADOW = { steps = { .05, .07, .09, .11, .13 }, radius = 24, step = 3, spread = 14, offset = -12 }

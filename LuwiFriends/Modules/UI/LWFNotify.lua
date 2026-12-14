@@ -19,6 +19,7 @@ local SLIDE = 24
 local SIRUS_CVAR = "toastShowSocial"
 
 private.active = {}
+private.pool = {}
 private.anchor = nil
 
 local function anchor()
@@ -41,6 +42,14 @@ local function layout()
     end
 end
 
+local function release(t)
+    t:Hide()
+    t:SetScript("OnUpdate", nil)
+    local list = private.pool[t.style] or {}
+    private.pool[t.style] = list
+    list[#list + 1] = t
+end
+
 local function remove(t)
     for i, x in ipairs(private.active) do
         if x == t then
@@ -48,7 +57,7 @@ local function remove(t)
             break
         end
     end
-    t:Hide()
+    release(t)
     layout()
 end
 
@@ -71,12 +80,20 @@ function LWFNotify:Toast(data)
     local style = LWFConfig:GetProfileConfig("notify.toast")
     if not style or style == "off" then return end
     local skin = LWFSkin:Get()
-    local builder = skin.toasts and (skin.toasts[style] or skin.toasts.card)
+    if not skin.toasts then return end
+    local key = skin.toasts[style] and style or "card"
+    local builder = skin.toasts[key]
     if not builder then return end
-    local t = CreateFrame("Button", nil, anchor())
-    t:SetFrameStrata("HIGH")
-    t:RegisterForClicks("RightButtonUp")
-    t:SetScript("OnClick", fadeOut)
+    local t = private.pool[key] and table.remove(private.pool[key])
+    if not t then
+        t = CreateFrame("Button", nil, anchor())
+        t:SetFrameStrata("HIGH")
+        t:RegisterForClicks("RightButtonUp")
+        t:SetScript("OnClick", fadeOut)
+    end
+    t.style = key
+    t.leaving = nil
+    t.targetY = nil
     local actions = {
         whisper = function() ChatFrame_SendTell(data.char) end,
         invite = function() pcall(InviteUnit, data.char) end,
@@ -92,7 +109,7 @@ function LWFNotify:Toast(data)
     local lifeFn = res and res.life
     table.insert(private.active, t)
     while #private.active > MAX do
-        table.remove(private.active, 1):Hide()
+        release(table.remove(private.active, 1))
     end
     t:SetAlpha(0)
     layout()
