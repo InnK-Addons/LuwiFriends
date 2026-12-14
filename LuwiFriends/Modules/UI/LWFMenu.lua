@@ -71,6 +71,8 @@ local function makeItem(m)
     b.hl.Hide()
     b.icon = LWFSkin:Icon(b, "check", LWFSkin:Size("icon"), "icon")
     b.icon:SetPoint("LEFT", 10, 0)
+    b.dot = LWFSkin:Dot(b, 9)
+    b.dot:SetPoint("CENTER", b, "LEFT", 17, 0)
     b.text = LWFSkin:Text(b, "menu")
     b.text:SetPoint("LEFT", 34, 0)
     b.right = LWFSkin:Text(b, "menuRight")
@@ -102,7 +104,8 @@ end
 ---@param items LWFMenuItem[]
 ---@param anchor table|nil
 ---@param below table|nil
-function LWFMenu:OpenLevel(level, items, anchor, below)
+---@param above table|nil
+function LWFMenu:OpenLevel(level, items, anchor, below, above)
     local m = private.levels[level] or makeLevel(level)
     for _, b in ipairs(m.items) do b:Hide() end
     for _, s in ipairs(m.seps) do s:Hide() end
@@ -140,8 +143,10 @@ function LWFMenu:OpenLevel(level, items, anchor, below)
                 b.text:SetPoint("LEFT", 10, 0)
             else
                 LWFSkin:SetTextColor(b.text, item.danger and "danger" or (item.disabled and "textFaint" or "text"))
-                b.text:SetPoint("LEFT", item.icon and 34 or 12, 0)
+                b.text:SetPoint("LEFT", (item.icon or item.status) and 34 or 12, 0)
             end
+            if item.status then b.dot:SetStatus(item.status, "menuBg") end
+            b.dot:SetShown(item.status ~= nil)
             if item.icon then
                 LWFSkin:SetIcon(b.icon, item.icon)
                 local c = LWFSkin:Color(item.danger and "danger" or "icon")
@@ -154,7 +159,7 @@ function LWFMenu:OpenLevel(level, items, anchor, below)
             b.right:SetShown(item.right ~= nil and not item.sub and not item.check)
             b.chev:SetShown(item.sub ~= nil)
             b.mark:SetShown(item.check and true or false)
-            local left = item.title and 10 or (item.icon and 34 or 12)
+            local left = item.title and 10 or ((item.icon or item.status) and 34 or 12)
             local right = (item.sub or item.check) and 42 or (item.right and (b.right:GetStringWidth() + 26) or 14)
             width = math.max(width, math.ceil(left + b.text:GetStringWidth() + right + 2 * PAD))
             b:Show()
@@ -167,6 +172,8 @@ function LWFMenu:OpenLevel(level, items, anchor, below)
         m:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 6, PAD)
     elseif below then
         m:SetPoint("TOPLEFT", below, "BOTTOMLEFT", -PAD + 2, -2)
+    elseif above then
+        m:SetPoint("BOTTOMLEFT", above, "TOPLEFT", -PAD + 2, 4)
     else
         local scale = UIParent:GetEffectiveScale()
         local x, cy = GetCursorPosition()
@@ -177,10 +184,11 @@ end
 
 ---@param items LWFMenuItem[]
 ---@param below table|nil
-function LWFMenu:Open(items, below)
+---@param above table|nil
+function LWFMenu:Open(items, below, above)
     self:Close()
     ensureCatcher():Show()
-    self:OpenLevel(1, items, nil, below)
+    self:OpenLevel(1, items, nil, below, above)
 end
 
 function LWFMenu:Close()

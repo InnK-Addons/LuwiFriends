@@ -8,7 +8,9 @@ local LWFMessageBus = LWFLoader:ImportModule("LWFMessageBus")
 ---@type LWFDebug
 local LWFDebug = LWFLoader:ImportModule("LWFDebug")
 
-local CUSTOM_EVENTS = {}
+local CUSTOM_EVENTS = {
+    PLAYER_INVISIBLE_STATE = true,
+}
 
 local SILENT_EVENTS = {
     COMBAT_LOG_EVENT_UNFILTERED = true,

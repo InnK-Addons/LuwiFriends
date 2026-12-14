@@ -261,12 +261,47 @@ function LWFSkin:Dot(parent, size)
         for _, g in ipairs(dot.glow) do g.tex:SetPoint("CENTER", dot.tex, "CENTER") end
     end
     function dot.SetOnline(_, online)
+        dot.glowOn = online and true or false
         local c = LWFSkin:Color(online and "online" or "offline")
         dot.tex:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
         for _, g in ipairs(dot.glow) do
             g.tex:SetVertexColor(c[1], c[2], c[3], g.alpha)
             g.tex:SetShown(online and true or false)
         end
+    end
+    function dot.SetStatus(_, status, surface)
+        if not dot.marks then
+            dot.marks = CreateFrame("Frame", nil, parent)
+            dot.marks:SetSize(size, size)
+            dot.marks:SetPoint("CENTER", dot.tex, "CENTER")
+            dot.inner = dot.marks:CreateTexture(nil, "OVERLAY")
+            dot.inner:SetTexture(skin.textures.circle)
+            dot.inner:SetSize(size - 4, size - 4)
+            dot.inner:SetPoint("CENTER")
+            dot.bar = dot.marks:CreateTexture(nil, "OVERLAY")
+            dot.bar:SetTexture(WHITE)
+            dot.bar:SetSize(math.max(2, size - 4), 2)
+            dot.bar:SetPoint("CENTER")
+        end
+        local invisible = status == "invisible"
+        dot.glowOn = not invisible
+        local c = LWFSkin:Color(status)
+        dot.tex:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        for _, g in ipairs(dot.glow) do
+            g.tex:SetVertexColor(c[1], c[2], c[3], g.alpha)
+            g.tex:SetShown(not invisible)
+        end
+        local s = LWFSkin:Color(surface or "windowBg")
+        dot.inner:SetVertexColor(s[1], s[2], s[3], 1)
+        dot.inner:SetShown(invisible)
+        local m = LWFSkin:Color("dndMark")
+        dot.bar:SetVertexColor(m[1], m[2], m[3], 1)
+        dot.bar:SetShown(status == "dnd")
+    end
+    function dot.SetShown(_, shown)
+        dot.tex:SetShown(shown)
+        for _, g in ipairs(dot.glow) do g.tex:SetShown(shown and dot.glowOn) end
+        if dot.marks then dot.marks:SetShown(shown) end
     end
     return dot
 end

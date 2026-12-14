@@ -148,8 +148,58 @@ function LWFPresence:Initialize()
     LWFEventHandler:Subscribe("CHAT_MSG_SYSTEM", onSystem)
     LWFMessageBus.shared:RegisterRepeating("DataChanged", markDirty)
     LWFMessageBus.shared:RegisterRepeating("ServerListChanged", markDirty)
+    local function myStatusChanged(unit)
+        if unit == nil or unit == "player" then LWFMessageBus.shared:Fire("MyStatusChanged") end
+    end
+    LWFEventHandler:Subscribe("PLAYER_FLAGS_CHANGED", myStatusChanged)
+    LWFEventHandler:Subscribe("PLAYER_INVISIBLE_STATE", myStatusChanged)
     private.ticker = C_Timer:NewTicker(1, tick)
     LWFDebug:Log("SYSTEM", "presence started")
+end
+
+local function invisible()
+    local ok, v = pcall(function() return C_FriendList and C_FriendList.IsInvisible() end)
+    return ok and v and true or false
+end
+
+local function toggleInvisible()
+    pcall(function() C_FriendList.ToggleInvisible() end)
+end
+
+local function chatFlag(flag)
+    pcall(SendChatMessage, "", flag)
+end
+
+---@return string
+function LWFPresence:MyStatus()
+    if invisible() then return "invisible" end
+    if UnitIsAFK("player") then return "away" end
+    if UnitIsDND("player") then return "dnd" end
+    return "online"
+end
+
+---@return boolean
+function LWFPresence:CanBeInvisible()
+    local ok, v = pcall(function() return C_FriendList and C_FriendList.CanChangeInvisibility() end)
+    return ok and v and true or false
+end
+
+---@param status string
+function LWFPresence:SetMyStatus(status)
+    local cur = self:MyStatus()
+    if status == cur then return end
+    if status == "online" then
+        if cur == "away" then chatFlag("AFK")
+        elseif cur == "dnd" then chatFlag("DND")
+        elseif cur == "invisible" then toggleInvisible() end
+    elseif status == "invisible" then
+        if cur == "away" then chatFlag("AFK")
+        elseif cur == "dnd" then chatFlag("DND") end
+        toggleInvisible()
+    else
+        if cur == "invisible" then toggleInvisible() end
+        chatFlag(status == "away" and "AFK" or "DND")
+    end
 end
 
 ---@param names string[]

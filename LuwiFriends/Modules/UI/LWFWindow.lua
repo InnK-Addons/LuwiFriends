@@ -35,6 +35,8 @@ local LONG_AWAY = 60 * 86400
 local NONE = 0
 local NEVER_SEEN = "не в сети, либо не существует"
 local NAME_MAX = 12
+local STATUS_ORDER = { "online", "away", "dnd", "invisible" }
+local STATUS_TEXT = { online = "В сети", away = "Отсутствует", dnd = "Не беспокоить", invisible = "Невидимый" }
 
 private.frame = nil
 private.viewer = nil
@@ -627,6 +629,32 @@ local function setScroll(value)
     updateScrollBar()
 end
 
+local function updateStatus()
+    local f = private.frame
+    if not f then return end
+    local s = LWFPresence:MyStatus()
+    f.status.dot:SetStatus(s, "windowBg")
+    f.status.text:SetText(STATUS_TEXT[s])
+    f.status:SetWidth(math.floor(22 + f.status.text:GetStringWidth() + 5 + LWFSkin:Size("chevron") + 9 + .5))
+end
+
+local function statusMenu()
+    local cur = LWFPresence:MyStatus()
+    local items = { { text = "Ваш статус", title = true } }
+    for _, s in ipairs(STATUS_ORDER) do
+        local locked = s == "invisible" and not LWFPresence:CanBeInvisible()
+        items[#items + 1] = {
+            text = STATUS_TEXT[s],
+            status = s,
+            check = s == cur,
+            disabled = locked,
+            right = locked and "с 10 уровня" or nil,
+            onClick = function() LWFPresence:SetMyStatus(s) end,
+        }
+    end
+    return items
+end
+
 function LWFWindow:Refresh()
     local f = private.frame
     if not f or not f:IsShown() or private.settings then return end
@@ -667,6 +695,10 @@ function LWFWindow:Refresh()
     if total == 0 and private.search == "" then
         for _, pool in pairs(private.pools) do for _, b in ipairs(pool) do b:Hide() end end
     end
+    f.status:Show()
+    updateStatus()
+    f.footLeft:ClearAllPoints()
+    f.footLeft:SetPoint("LEFT", f.status, "RIGHT", 10, 0)
     f.footLeft:SetText("В сети |cffffffff" .. online .. "|r из " .. total)
     if isMine() then
         local n, max = LWFServer:Count()
@@ -828,8 +860,22 @@ local function create()
     local foot = LWFSkin:Line(f, "divider")
     foot:SetPoint("BOTTOMLEFT", 1, LWFSkin:Size("footer"))
     foot:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
+    local status = CreateFrame("Button", nil, f)
+    status:SetHeight(24)
+    status:SetPoint("BOTTOMLEFT", 8, 5)
+    status.hl = LWFSkin:Fill(status, "BACKGROUND", 12, "btnHover")
+    status.hl.Hide()
+    status.dot = LWFSkin:Dot(status, 9)
+    status.dot:SetPoint("CENTER", status, "LEFT", 12, 0)
+    status.text = LWFSkin:Text(status, "footer")
+    LWFSkin:SetTextColor(status.text, "icon")
+    status.text:SetPoint("LEFT", 22, 0)
+    LWFSkin:Icon(status, "down", LWFSkin:Size("chevron"), "iconFaint"):SetPoint("LEFT", status.text, "RIGHT", 5, 0)
+    status:SetScript("OnEnter", status.hl.Show)
+    status:SetScript("OnLeave", status.hl.Hide)
+    status:SetScript("OnClick", function(self) LWFMenu:Open(statusMenu(), nil, self) end)
+    f.status = status
     f.footLeft = LWFSkin:Text(f, "footer")
-    f.footLeft:SetPoint("BOTTOMLEFT", 15, 11)
     f.footRight = LWFSkin:Text(f, "footer")
     f.footRight:SetPoint("BOTTOMRIGHT", -15, 11)
     local check = CreateFrame("Button", nil, f)
@@ -883,6 +929,7 @@ function LWFWindow:Initialize()
     for _, msg in ipairs({ "DataChanged", "PresenceChanged", "ServerListChanged" }) do
         LWFMessageBus.shared:RegisterRepeating(msg, scheduleRefresh)
     end
+    LWFMessageBus.shared:RegisterRepeating("MyStatusChanged", updateStatus)
     LWFMessageBus.shared:RegisterRepeating("ConfigChanged", function(path)
         if private.frame and (path == nil or path == "window.scale") then
             private.frame:SetScale(LWFConfig:GetProfileConfig("window.scale") or 1)
@@ -905,6 +952,9 @@ function LWFWindow:ShowSettings(on)
         f.search:ClearFocus()
         f.page:Show()
         LWFSettings:Show()
+        f.status:Hide()
+        f.footLeft:ClearAllPoints()
+        f.footLeft:SetPoint("BOTTOMLEFT", 15, 11)
         f.footLeft:SetText("LuwiFriends " .. LWFLib:GetAddonVersionString())
         f.footRight:SetText("Сохраняется сразу")
         f.footRight:Show()
