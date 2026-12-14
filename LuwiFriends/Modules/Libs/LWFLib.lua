@@ -91,6 +91,31 @@ function LWFLib:NormalizeName(name)
     return upperFirst .. self:Lower(rest)
 end
 
+---@param name string
+---@return string|nil
+function LWFLib:NameError(name)
+    local letters, latin, cyrillic = {}, false, false
+    for ch in name:gmatch("[%z\1-\127\192-\255][\128-\191]*") do
+        if ch:match("^[A-Za-z]$") then
+            latin = true
+        elseif ch:match("^\208[\144-\191]$") or ch:match("^\209[\128-\143]$") or ch == "\208\129" or ch == "\209\145" then
+            cyrillic = true
+        else
+            return "Имя может содержать только буквы"
+        end
+        letters[#letters + 1] = self:Lower(ch)
+    end
+    if #letters < 2 then return "Имя должно содержать не менее 2 символов" end
+    if #letters > 12 then return "Имя должно содержать не более 12 символов" end
+    if latin and cyrillic then return "Имя должно быть целиком на одном языке" end
+    for i = 3, #letters do
+        if letters[i] == letters[i - 1] and letters[i] == letters[i - 2] then
+            return "Вы не можете использовать один и тот же символ в имени три раза подряд"
+        end
+    end
+    return nil
+end
+
 ---@param localized string|nil
 ---@return string|nil
 function LWFLib:ClassToken(localized)

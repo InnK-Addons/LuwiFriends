@@ -176,7 +176,11 @@ function LWFWindow:OpenAdd(name)
         },
         okText = "Добавить",
         onOk = function(v)
-            if LWFLib:NormalizeName(v.name) == "" then return false end
+            local bad = LWFLib:NameError(LWFLib:NormalizeName(v.name))
+            if bad then
+                LWFDialog:Info(bad)
+                return false
+            end
             local p, err = LWFStore:Add(v.name, { scope = v.scope, group = v.group ~= NONE and v.group or nil, note = v.note })
             if err == "self" then
                 LWFDialog:Info("Себя добавить нельзя.")
@@ -225,6 +229,11 @@ local function altSub(v)
                 fields = { { key = "name", label = "Имя персонажа", maxLetters = NAME_MAX } },
                 okText = "Добавить",
                 onOk = function(val)
+                    local bad = LWFLib:NameError(LWFLib:NormalizeName(val.name))
+                    if bad then
+                        LWFDialog:Info(bad)
+                        return false
+                    end
                     local ok, err = LWFStore:AddChar(p, val.name)
                     if not ok then
                         if err == "exists" then LWFDialog:Info(LWFLib:NormalizeName(val.name) .. " уже есть в списке. Объедините друзей через «Это твинк...».") end
