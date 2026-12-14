@@ -130,6 +130,8 @@ end
 ---@param off number|nil
 function LWFMenu:OpenLevel(level, items, anchor, below, above, off)
     local m = private.levels[level] or makeLevel(level)
+    local keepX, keepY
+    if off and m.scroll then keepX, keepY = m:GetLeft(), m:GetTop() end
     if level == 1 then m.onClose = items.onClose end
     for _, b in ipairs(m.items) do b:Hide() end
     for _, s in ipairs(m.seps) do s:Hide() end
@@ -223,6 +225,8 @@ function LWFMenu:OpenLevel(level, items, anchor, below, above, off)
         m:SetPoint("TOPLEFT", below, "BOTTOMLEFT", -PAD + 2, -2)
     elseif above then
         m:SetPoint("BOTTOMLEFT", above, "TOPLEFT", -PAD + 2, 4)
+    elseif keepX then
+        m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", keepX, keepY)
     else
         local scale = UIParent:GetEffectiveScale()
         local x, cy = GetCursorPosition()

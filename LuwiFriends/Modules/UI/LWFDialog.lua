@@ -15,7 +15,7 @@ private.content = nil
 local function ensureFrame()
     if private.frame then return private.frame end
     local f = CreateFrame("Frame", "LWFDialogFrame", UIParent)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetFrameStrata("DIALOG")
     f:SetFrameLevel(2)
     f:SetPoint("CENTER", 0, 80)
     f:SetClampedToScreen(true)
@@ -97,7 +97,7 @@ local function selectField(parent, field)
         return field.options[1] and field.options[1].text or ""
     end
     label:SetText(textOf(value))
-    b:SetScript("OnClick", function()
+    b:SetScript("OnClick", function(self)
         local items = {}
         for _, o in ipairs(field.options) do
             items[#items + 1] = {
@@ -109,7 +109,7 @@ local function selectField(parent, field)
                 end,
             }
         end
-        LWFMenu:Open(items)
+        LWFMenu:Open(items, self)
     end)
     return b, function() return value end
 end
