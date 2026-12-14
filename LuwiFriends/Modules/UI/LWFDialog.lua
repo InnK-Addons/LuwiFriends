@@ -118,9 +118,9 @@ end
 function LWFDialog:Open(spec)
     local f = ensureFrame()
     if private.content then private.content:Hide() end
-    local width = spec.width or LWFSkin:Size("panelWidth")
-    f:SetWidth(width)
     f.title:SetText(spec.title or "")
+    local width = math.max(spec.width or LWFSkin:Size("panelWidth"), math.ceil(f.title:GetStringWidth() + PAD * 2))
+    f:SetWidth(width)
     LWFSkin:SetTextColor(f.title, spec.danger and "dangerTitle" or "text")
     local c = CreateFrame("Frame", nil, f)
     c:SetPoint("TOPLEFT", PAD, -40)

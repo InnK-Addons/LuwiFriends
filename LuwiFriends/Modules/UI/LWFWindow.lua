@@ -408,7 +408,7 @@ local function groupMenu(it)
                 if p.group == it.id then n = n + 1 end
             end
             LWFDialog:Open({
-                title = "Удалить группу «" .. it.name .. "»?",
+                title = "Удалить группу «" .. (LWFLib:Cut(it.name, 16) ~= it.name and (LWFLib:Cut(it.name, 16) .. "…") or it.name) .. "»?",
                 text = n > 0 and (n .. " " .. LWFLib:Plural(n, "друг перейдёт", "друга перейдут", "друзей перейдут") .. " в «Без группы». Сами друзья не удаляются.") or "В группе никого нет.",
                 okText = "Удалить",
                 danger = true,
