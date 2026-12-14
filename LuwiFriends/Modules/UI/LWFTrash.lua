@@ -45,9 +45,11 @@ local function makeRow(parent)
     r.name:SetPoint("TOPLEFT", 0, -8)
     r.info = LWFSkin:Text(r, "hint")
     r.info:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
-    r.info:SetPoint("RIGHT", -96, 0)
-    r.btn = LWFSkin:Button(r, "Вернуть", "button")
-    r.btn:SetPoint("RIGHT", 0, 0)
+    r.info:SetPoint("RIGHT", -2 * LWFSkin:Size("iconButtonW") - 8, 0)
+    r.del = LWFSkin:IconButton(r, "del", nil, function() LWFStore:Forget(r.index) end, "Удалить навсегда")
+    r.del:SetPoint("RIGHT", 4, 0)
+    r.restore = LWFSkin:IconButton(r, "restore", nil, function() restore(r.index) end, "Вернуть в список")
+    r.restore:SetPoint("RIGHT", r.del, "LEFT", 0, 0)
     r.sep = LWFSkin:Line(r, "divider")
     r.sep:SetPoint("TOPLEFT")
     r.sep:SetPoint("TOPRIGHT")
@@ -65,6 +67,17 @@ local function create()
     f.title:SetPoint("TOPLEFT", PAD, -14)
     local close = LWFSkin:IconButton(f, "close", nil, function() f:Hide() end)
     close:SetPoint("TOPRIGHT", -8, -6)
+    f.clear = LWFSkin:IconButton(f, "del", nil, function()
+        local n = #LWFStore:Trash()
+        LWFDialog:Open({
+            title = "Очистить недавно удалённые?",
+            text = n .. " " .. LWFLib:Plural(n, "друг удалится", "друга удалятся", "друзей удалятся") .. " навсегда, вернуть их будет нельзя.",
+            okText = "Очистить",
+            danger = true,
+            onOk = function() LWFStore:Forget() end,
+        })
+    end, "Очистить всё")
+    f.clear:SetPoint("RIGHT", close, "LEFT", 0, 0)
     f.list = CreateFrame("Frame", nil, f)
     f.list:SetPoint("TOPLEFT", PAD, -40)
     f.list:SetPoint("RIGHT", -PAD, 0)
@@ -96,13 +109,14 @@ function LWFTrash:Refresh()
         if #p.chars > 1 then info = info .. " · +" .. (#p.chars - 1) end
         r.info:SetText(info)
         r.sep:SetShown(i > 1)
-        r.btn:SetScript("OnClick", function() restore(i) end)
+        r.index = i
         r:Show()
         y = y - ROW
     end
     f.empty:ClearAllPoints()
     f.empty:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -6)
     f.empty:SetShown(y == 0)
+    f.clear:SetShown(y ~= 0)
     if y == 0 then y = -28 end
     f.list:SetHeight(-y)
     f.hint:ClearAllPoints()

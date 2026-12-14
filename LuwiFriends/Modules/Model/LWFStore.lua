@@ -181,6 +181,16 @@ function LWFStore:Restore(index)
     return p, entry
 end
 
+---@param index number|nil
+function LWFStore:Forget(index)
+    if index then
+        table.remove(private.R.trash, index)
+    else
+        wipe(private.R.trash)
+    end
+    changed()
+end
+
 function LWFStore:PurgeTrash()
     local trash = private.R.trash
     local now = time()
