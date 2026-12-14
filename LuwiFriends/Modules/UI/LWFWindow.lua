@@ -1123,7 +1123,7 @@ local function create()
 
     local sb = LWFSkin:Input(f, {
         icon = "search",
-        placeholder = "Имя, твинк или заметка",
+        placeholder = "Имя, твинк, заметка",
         maxLetters = 40,
         onChange = function(text)
             private.search = text
