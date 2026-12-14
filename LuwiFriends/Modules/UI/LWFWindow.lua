@@ -127,19 +127,28 @@ local function build()
     end
     local q = LWFLib:Lower(private.search or "")
     local buckets, online, total = {}, 0, 0
+    local filter = private.filter
+    local counts = { all = #views, server = 0 }
     for _, v in ipairs(views) do
-        total = total + 1
-        if v.online then online = online + 1 end
-        if matches(v, q) then
-            local g = v.p.group and LWFStore:Data().groups[v.p.group] and v.p.group or NONE
-            buckets[g] = buckets[g] or {}
-            table.insert(buckets[g], v)
+        if v.server then counts.server = counts.server + 1 end
+    end
+    counts.own = counts.all - counts.server
+    private.counts = counts
+    for _, v in ipairs(views) do
+        if not filter or (filter == "server") == v.server then
+            total = total + 1
+            if v.online then online = online + 1 end
+            if matches(v, q) then
+                local g = v.p.group and LWFStore:Data().groups[v.p.group] and v.p.group or NONE
+                buckets[g] = buckets[g] or {}
+                table.insert(buckets[g], v)
+            end
         end
     end
     local items = {}
     local function addGroup(id, name)
         local list = buckets[id] or {}
-        if #list == 0 and q ~= "" then return end
+        if #list == 0 and (q ~= "" or filter) then return end
         table.sort(list, sorter)
         local on = 0
         for _, v in ipairs(list) do if v.online then on = on + 1 end end
@@ -673,6 +682,38 @@ local function statusMenu()
     return items
 end
 
+local FILTER_TAG = { server = "Серверные", own = "Свои" }
+
+local function setFilter(value)
+    local f = private.frame
+    private.filter = value
+    private.scroll = 0
+    f.filterBtn:SetShown(not value)
+    f.filterTag:SetShown(value ~= nil)
+    if value then
+        f.filterTag.text:SetText(FILTER_TAG[value])
+        f.filterTag:SetWidth(math.floor(8 + f.filterTag.text:GetStringWidth() + 4 + 14 + 2 + .5))
+        f.searchBox:SetRightPad(f.filterTag:GetWidth() + 2)
+    else
+        f.searchBox:SetRightPad(22)
+    end
+    LWFWindow:Refresh()
+end
+
+local function filterMenu()
+    local c = private.counts or {}
+    local cur = private.filter
+    local function item(text, value, icon, n)
+        return { text = text, icon = icon, check = cur == value, right = tostring(n or 0), onClick = function() setFilter(value) end }
+    end
+    return {
+        { text = "Показывать", title = true },
+        item("Всех", nil, "people", c.all),
+        item("Только серверных", "server", "server", c.server),
+        item("Только своих", "own", "globe", c.own),
+    }
+end
+
 local function groupOf(p)
     return p.group and LWFStore:Data().groups[p.group] and p.group or NONE
 end
@@ -961,9 +1002,10 @@ function LWFWindow:Refresh()
         y = y - b:GetHeight()
     end
     child:SetHeight(-y + 8)
-    f.empty:SetShown(#items == 0 or (total == 0 and private.search == ""))
-    f.empty:SetText(private.search ~= "" and "Никого не нашлось" or "Список пуст. Добавьте друга кнопкой +")
-    if total == 0 and private.search == "" then
+    local narrowed = private.search ~= "" or private.filter ~= nil
+    f.empty:SetShown(#items == 0 or (total == 0 and not narrowed))
+    f.empty:SetText(narrowed and "Никого не нашлось" or "Список пуст. Добавьте друга кнопкой +")
+    if total == 0 and not narrowed then
         for _, pool in pairs(private.pools) do for _, b in ipairs(pool) do b:Hide() end end
     end
     f.status:Show()
@@ -1096,6 +1138,41 @@ local function create()
     sb:SetPoint("TOPLEFT", dd, "TOPRIGHT", 8, 0)
     sb:SetPoint("RIGHT", -13, 0)
     f.search = sb.edit
+    f.searchBox = sb
+    local fb = CreateFrame("Button", nil, sb)
+    fb:SetSize(22, 20)
+    fb:SetPoint("RIGHT", -5, 0)
+    local fhl = LWFSkin:Fill(fb, "BACKGROUND", 4, "btnHover")
+    fhl.Hide()
+    LWFSkin:Icon(fb, "filter", LWFSkin:Size("iconSmall"), "iconFaint"):SetPoint("CENTER")
+    fb:SetScript("OnEnter", function(self)
+        fhl.Show()
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Фильтр: серверные или свои", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    fb:SetScript("OnLeave", function()
+        fhl.Hide()
+        GameTooltip:Hide()
+    end)
+    fb:SetScript("OnClick", function(self) LWFMenu:Open(filterMenu(), self) end)
+    f.filterBtn = fb
+    local tag = CreateFrame("Button", nil, sb)
+    tag:SetHeight(18)
+    tag:SetPoint("RIGHT", -5, 0)
+    LWFSkin:Fill(tag, "BACKGROUND", 9, "accentSoft")
+    tag.text = LWFSkin:Text(tag, "tag")
+    LWFSkin:SetTextColor(tag.text, "accent")
+    tag.text:SetPoint("LEFT", 8, 0)
+    local tx = CreateFrame("Button", nil, tag)
+    tx:SetSize(14, 14)
+    tx:SetPoint("RIGHT", -2, 0)
+    LWFSkin:Icon(tx, "close", 7, "accent"):SetPoint("CENTER")
+    tx:SetScript("OnClick", function() setFilter(nil) end)
+    tag:SetScript("OnClick", function(self) LWFMenu:Open(filterMenu(), self) end)
+    tag:Hide()
+    f.filterTag = tag
+    sb:SetRightPad(22)
 
     local body = CreateFrame("Frame", nil, f)
     body:SetPoint("TOPLEFT", 1, -LWFSkin:Size("tools"))
