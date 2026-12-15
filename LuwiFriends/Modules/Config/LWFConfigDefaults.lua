@@ -16,7 +16,7 @@ function LWFConfigDefaults:Load()
                 font = "Expressway",
                 newScope = "char",
                 serverGlobal = false,
-                replaceFriendsFrame = false,
+                replaceFriendsFrame = true,
             },
             presence = {
                 enabled = true,
