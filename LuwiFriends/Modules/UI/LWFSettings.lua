@@ -145,7 +145,7 @@ local SECTIONS = {
     },
     {
         rows = {
-            { title = "Открывать вместо окна друзей", desc = "Клавиша O и /friends открывают это окно. «Кто», рейд и игнор остаются стандартными", make = function(p)
+            { title = "Открывать вместо окна друзей", desc = "Клавиша O и /friends открывают это окно. «Кто» остаётся стандартным", make = function(p)
                 return LWFSkin:Switch(p, getter("general.replaceFriendsFrame"), set("general.replaceFriendsFrame"))
             end },
             { title = "Кнопка у миникарты", desc = "ЛКМ - список, ПКМ - настройки", make = function(p)
@@ -178,6 +178,14 @@ local SECTIONS = {
         },
     },
     {
+        title = "Чёрный список",
+        rows = {
+            { title = "Предупреждать в группе", desc = "Строка в чат, когда в вашу группу или рейд вошёл человек из ЧС. В группе его сообщения не прячутся", make = function(p)
+                return LWFSkin:Switch(p, getter("ignore.warnGroup"), set("ignore.warnGroup"))
+            end },
+        },
+    },
+    {
         title = "Всплывашка",
         rows = {
             { title = "Вид", desc = "Карточка, таблетка или полоска у края экрана", make = function(p)
@@ -197,6 +205,10 @@ local SECTIONS = {
     {
         title = "Оформление",
         rows = {
+            { title = "Вкладки", desc = "Друзья, группа и ЧС - полосой под заголовком или значками сбоку", make = function(p)
+                return LWFSkin:Segment(p, { { value = "bar", text = "Сверху" }, { value = "rail", text = "Сбоку" } },
+                    getter("general.tabs"), set("general.tabs"))
+            end },
             { title = "Стиль окна", desc = "Как выглядят окна аддона", make = function(p)
                 return LWFSkin:Dropdown(p, LWFSkin:Size("dropdownMin"), function() return LWFSkin:Get().name or "?" end, skinItems)
             end },

@@ -30,6 +30,8 @@ local LWFFriendsHook = LWFLoader:ImportModule("LWFFriendsHook")
 local LWFSettings = LWFLoader:ImportModule("LWFSettings")
 ---@type LWFUnitMenu
 local LWFUnitMenu = LWFLoader:ImportModule("LWFUnitMenu")
+---@type LWFPages
+local LWFPages = LWFLoader:ImportModule("LWFPages")
 
 local LONG_AWAY = 60 * 86400
 local NONE = 0
@@ -45,6 +47,15 @@ private.selected = nil
 private.pools = { group = {}, person = {}, alt = {} }
 private.scroll = 0
 private.pending = false
+private.tab = "friends"
+
+local TABS = {
+    { id = "friends", text = "Друзья", icon = "people" },
+    { id = "raid", text = "Рейд", icon = "raid" },
+    { id = "ignore", text = "ЧС", icon = "ignore" },
+}
+local RAIL = 44
+local NAV = 34
 
 local function me()
     return LWFStore:Me()
@@ -312,13 +323,7 @@ local function copyToMine(p, global)
 end
 
 local function addForeign(items, char, online)
-    for _, sec in ipairs(LWFUnitMenu:ForeignSections(online)) do
-        local sub = {}
-        for _, it in ipairs(sec.items) do
-            sub[#sub + 1] = { text = it.text, onClick = function() LWFUnitMenu:Invoke(it.value, char, online) end }
-        end
-        items[#items + 1] = { text = sec.title, icon = "folder", sub = sub }
-    end
+    LWFUnitMenu:AddForeign(items, char, online)
 end
 
 local function personMenu(v)
@@ -956,10 +961,153 @@ function private.finishDrag(cancel)
     LWFWindow:Refresh()
 end
 
+local function tabVisible(id)
+    return id ~= "raid" or LWFPages:InGroup()
+end
+
+local function tabLabel(id)
+    if id == "raid" then return GetNumRaidMembers() > 0 and "Рейд" or "Группа" end
+    for _, t in ipairs(TABS) do
+        if t.id == id then return t.text end
+    end
+    return id
+end
+
+local function isRail()
+    return LWFConfig:GetProfileConfig("general.tabs") == "rail"
+end
+
+function private.navButton(parent, t, rail)
+    local b = CreateFrame("Button", nil, parent)
+    b.tab = t.id
+    local r = rail and 6 or 4
+    b.on = LWFSkin:Fill(b, "BACKGROUND", r, "hover")
+    b.hl = LWFSkin:Fill(b, "BORDER", r, "btnHover")
+    b.hl.Hide()
+    b.mark = CreateFrame("Frame", nil, b)
+    LWFSkin:Fill(b.mark, "ARTWORK", LWFSkin:Get().radius.bar, "accent")
+    if rail then
+        b:SetSize(32, 32)
+        b.mark:SetSize(3, 14)
+        b.mark:SetPoint("LEFT", -6, 0)
+        b.icon = LWFSkin:Icon(b, t.icon, 16, "icon")
+        b.icon:SetPoint("CENTER")
+        b.count = LWFSkin:Text(b, "count")
+        b.count:SetPoint("BOTTOMRIGHT", 1, 0)
+    else
+        b:SetHeight(NAV - 8)
+        b.mark:SetHeight(2)
+        b.mark:SetPoint("BOTTOMLEFT", 10, 0)
+        b.mark:SetPoint("BOTTOMRIGHT", -10, 0)
+        b.text = LWFSkin:Text(b, "body")
+        b.text:SetPoint("CENTER")
+        b.count = LWFSkin:Text(b, "count")
+        b.count:SetPoint("LEFT", b.text, "RIGHT", 5, 0)
+    end
+    b:SetScript("OnEnter", function(self)
+        if private.tab ~= self.tab then self.hl.Show() end
+        if rail then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(tabLabel(self.tab), 1, 1, 1)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hl.Hide()
+        if rail then GameTooltip:Hide() end
+    end)
+    b:SetScript("OnClick", function(self)
+        self.hl.Hide()
+        LWFWindow:SelectTab(self.tab)
+    end)
+    return b
+end
+
+local function updateNav()
+    local f = private.frame
+    local rail = isRail()
+    local list = {}
+    for _, b in ipairs(rail and f.railButtons or f.barButtons) do
+        if tabVisible(b.tab) then list[#list + 1] = b else b:Hide() end
+    end
+    local w = math.floor((LWFSkin:Size("windowWidth") - 28) / #list)
+    for i, b in ipairs(list) do
+        local on = private.tab == b.tab
+        b.on.SetShown(on)
+        b.mark:SetShown(on)
+        local n = b.tab ~= "friends" and LWFPages:Count(b.tab) or 0
+        b.count:SetText(n > 0 and tostring(n) or "")
+        b:ClearAllPoints()
+        if rail then
+            b:SetPoint("TOP", f.rail, "TOP", 0, -10 - (i - 1) * 38)
+            local c = LWFSkin:Color(on and "accent" or "icon")
+            b.icon:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+        else
+            b:SetWidth(w)
+            b:SetPoint("LEFT", f.nav, "LEFT", 2 + (i - 1) * w, 0)
+            b.text:SetText(tabLabel(b.tab))
+            LWFSkin:SetTextColor(b.text, on and "text" or "textSub")
+            local total = b.text:GetStringWidth() + (n > 0 and 5 + b.count:GetStringWidth() or 0)
+            b.text:ClearAllPoints()
+            b.text:SetPoint("LEFT", b, "CENTER", -math.floor(total / 2), 0)
+        end
+        b:Show()
+    end
+end
+
+local function layout()
+    local f = private.frame
+    local rail = isRail()
+    local nav = (rail or private.settings) and 0 or NAV
+    local rw = rail and RAIL or 0
+    f:SetWidth(LWFSkin:Size("windowWidth") + rw)
+    f.content:ClearAllPoints()
+    f.content:SetPoint("TOPLEFT", rw, 0)
+    f.content:SetPoint("BOTTOMRIGHT")
+    f.rail:SetShown(rail)
+    f.nav:SetShown(not rail and not private.settings)
+    f.dd:SetPoint("TOPLEFT", 13, -46 - nav)
+    f.body:SetPoint("TOPLEFT", 1, -LWFSkin:Size("tools") - nav)
+    for _, p in pairs(f.tabPages) do p:SetPoint("TOPLEFT", 1, -LWFSkin:Size("header") - nav) end
+end
+
+local function applyTab()
+    local f = private.frame
+    local tab, set = private.tab, private.settings
+    local friends = not set and tab == "friends"
+    f.add:SetShown(not set and tab ~= "raid")
+    f.trash:SetShown(friends)
+    f.std:SetShown(friends)
+    f.gear:SetShown(not set)
+    f.dd:SetShown(friends)
+    f.searchBox:SetShown(friends)
+    f.body:SetShown(friends)
+    for id, p in pairs(f.tabPages) do p:SetShown(not set and tab == id) end
+    f.add:ClearAllPoints()
+    f.add:SetPoint("RIGHT", friends and f.trash or f.gear, "LEFT", -(37 - LWFSkin:Size("iconButtonW")), 0)
+    layout()
+end
+
 function LWFWindow:Refresh()
     local f = private.frame
     if not f or not f:IsShown() or private.settings then return end
     private.pending = false
+    if not tabVisible(private.tab) then
+        private.tab = "friends"
+        applyTab()
+    end
+    updateNav()
+    if private.tab ~= "friends" then
+        local left, right = LWFPages:Refresh(private.tab)
+        f.status:Hide()
+        f.check:Hide()
+        f.footLeft:ClearAllPoints()
+        f.footLeft:SetPoint("BOTTOMLEFT", 15, 11)
+        f.footLeft:SetText(left or "")
+        f.footRight:SetText(right or "")
+        f.footRight:Show()
+        return
+    end
     private.used = {}
     for _, pool in pairs(private.pools) do
         for _, b in ipairs(pool) do b:Hide() end
@@ -1082,25 +1230,31 @@ local function create()
     LWFSkin:Box(f, "window")
 
     f:SetScale(LWFConfig:GetProfileConfig("window.scale") or 1)
-    local title = LWFSkin:Text(f, "title")
+    local c = CreateFrame("Frame", nil, f)
+    c:SetPoint("TOPLEFT")
+    c:SetPoint("BOTTOMRIGHT")
+    f.content = c
+    local title = LWFSkin:Text(c, "title")
     LWFSkin:SetTitle(title)
-    title:SetPoint("LEFT", f, "TOPLEFT", 15, -25)
+    title:SetPoint("LEFT", c, "TOPLEFT", 15, -25)
     f.title = title
 
     local bw = LWFSkin:Size("iconButtonW")
-    local close = LWFSkin:IconButton(f, "close", nil, function() f:Hide() end, "Закрыть")
+    local close = LWFSkin:IconButton(c, "close", nil, function() f:Hide() end, "Закрыть")
     close:SetPoint("TOPRIGHT", -9, -11)
-    local gear = LWFSkin:IconButton(f, "gear", nil, function() LWFWindow:ShowSettings(true) end, "Настройки")
+    local gear = LWFSkin:IconButton(c, "gear", nil, function() LWFWindow:ShowSettings(true) end, "Настройки")
     gear:SetPoint("RIGHT", close, "LEFT", -(37 - bw), 0)
-    local back = LWFSkin:IconButton(f, "back", nil, function() LWFWindow:ShowSettings(false) end, "Назад к списку")
+    local back = LWFSkin:IconButton(c, "back", nil, function() LWFWindow:ShowSettings(false) end, "Назад к списку")
     back:SetPoint("TOPLEFT", 9, -11)
     back:Hide()
     f.back = back
-    local std = LWFSkin:IconButton(f, "win", nil, function() LWFFriendsHook:OpenStandard() end, "Стандартное окно друзей")
+    local std = LWFSkin:IconButton(c, "win", nil, function() LWFFriendsHook:OpenStandard() end, "Стандартное окно друзей")
     std:SetPoint("RIGHT", gear, "LEFT", -(37 - bw), 0)
-    local trash = LWFSkin:IconButton(f, "del", nil, function() LWFTrash:Toggle(f) end, "Недавно удалённые")
+    local trash = LWFSkin:IconButton(c, "del", nil, function() LWFTrash:Toggle(f) end, "Недавно удалённые")
     trash:SetPoint("RIGHT", std, "LEFT", -(37 - bw), 0)
-    local add = LWFSkin:IconButton(f, "add", nil, function() LWFWindow:OpenAdd() end, "Добавить друга")
+    local add = LWFSkin:IconButton(c, "add", nil, function()
+        if private.tab == "ignore" then LWFPages:OpenIgnoreAdd() else LWFWindow:OpenAdd() end
+    end, "Добавить")
     add:SetPoint("RIGHT", trash, "LEFT", -(37 - bw), 0)
     local badge = CreateFrame("Frame", nil, trash)
     badge:SetSize(14, 14)
@@ -1110,7 +1264,7 @@ local function create()
     f.badgeText:SetPoint("CENTER", 0, 0)
     f.badge = badge
 
-    local dd = CreateFrame("Button", nil, f)
+    local dd = CreateFrame("Button", nil, c)
     dd:SetSize(LWFSkin:Size("dropdownWidth"), LWFSkin:Size("control"))
     dd:SetPoint("TOPLEFT", 13, -46)
     LWFSkin:Box(dd, "dropdown")
@@ -1121,7 +1275,7 @@ local function create()
     LWFSkin:Icon(dd, "down", LWFSkin:Size("chevron"), { 1, 1, 1, .7 }):SetPoint("RIGHT", -10, 0)
     dd:SetScript("OnClick", function() LWFMenu:Open(viewerMenu()) end)
 
-    local sb = LWFSkin:Input(f, {
+    local sb = LWFSkin:Input(c, {
         icon = "search",
         placeholder = "Имя, твинк, заметка",
         maxLetters = 40,
@@ -1174,13 +1328,13 @@ local function create()
     f.filterTag = tag
     sb:SetRightPad(22)
 
-    local body = CreateFrame("Frame", nil, f)
+    local body = CreateFrame("Frame", nil, c)
     body:SetPoint("TOPLEFT", 1, -LWFSkin:Size("tools"))
     body:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
     local bg = body:CreateTexture(nil, "BACKGROUND")
     bg:SetTexture("Interface\\Buttons\\WHITE8X8")
-    local c = LWFSkin:Color("bodyBg")
-    bg:SetVertexColor(c[1], c[2], c[3], c[4])
+    local bc = LWFSkin:Color("bodyBg")
+    bg:SetVertexColor(bc[1], bc[2], bc[3], bc[4])
     bg:SetAllPoints()
     local top = LWFSkin:Line(body, "divider", "BORDER")
     top:SetPoint("TOPLEFT")
@@ -1206,10 +1360,10 @@ local function create()
     f.empty:SetPoint("TOP", 0, -40)
     f.empty:SetJustifyH("CENTER")
 
-    local foot = LWFSkin:Line(f, "divider")
+    local foot = LWFSkin:Line(c, "divider")
     foot:SetPoint("BOTTOMLEFT", 1, LWFSkin:Size("footer"))
     foot:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
-    local status = CreateFrame("Button", nil, f)
+    local status = CreateFrame("Button", nil, c)
     status:SetHeight(24)
     status:SetPoint("BOTTOMLEFT", 8, 5)
     status.hl = LWFSkin:Fill(status, "BACKGROUND", 12, "btnHover")
@@ -1224,10 +1378,10 @@ local function create()
     status:SetScript("OnLeave", status.hl.Hide)
     status:SetScript("OnClick", function(self) LWFMenu:Open(statusMenu(), nil, self) end)
     f.status = status
-    f.footLeft = LWFSkin:Text(f, "footer")
-    f.footRight = LWFSkin:Text(f, "footer")
+    f.footLeft = LWFSkin:Text(c, "footer")
+    f.footRight = LWFSkin:Text(c, "footer")
     f.footRight:SetPoint("BOTTOMRIGHT", -15, 11)
-    local check = CreateFrame("Button", nil, f)
+    local check = CreateFrame("Button", nil, c)
     check:SetSize(120, 20)
     check:SetPoint("BOTTOMRIGHT", -12, 8)
     local checkText = LWFSkin:Text(check, "footer", "Проверить сейчас")
@@ -1242,7 +1396,7 @@ local function create()
     end)
     f.check = check
 
-    local page = CreateFrame("Frame", nil, f)
+    local page = CreateFrame("Frame", nil, c)
     page:SetPoint("TOPLEFT", 1, -LWFSkin:Size("header"))
     page:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
     page:SetWidth(LWFSkin:Size("windowWidth") - 2)
@@ -1257,7 +1411,37 @@ local function create()
     page:Hide()
     LWFSettings:Attach(page)
     f.page = page
-    f.listParts = { add, trash, std, gear, dd, sb, body }
+    f.add, f.trash, f.std, f.gear, f.dd, f.body = add, trash, std, gear, dd, body
+
+    local nav = CreateFrame("Frame", nil, c)
+    nav:SetPoint("TOPLEFT", 12, -LWFSkin:Size("header") + 2)
+    nav:SetPoint("RIGHT", -12, 0)
+    nav:SetHeight(NAV - 4)
+    LWFSkin:Fill(nav, "BACKGROUND", 6, "inputBg")
+    f.nav = nav
+    local rail = CreateFrame("Frame", nil, f)
+    rail:SetPoint("TOPLEFT")
+    rail:SetPoint("BOTTOMLEFT")
+    rail:SetWidth(RAIL)
+    local rline = LWFSkin:Line(rail, "divider")
+    rline:SetWidth(1)
+    rline:SetPoint("TOPRIGHT")
+    rline:SetPoint("BOTTOMRIGHT")
+    f.rail = rail
+    f.barButtons, f.railButtons = {}, {}
+    for _, t in ipairs(TABS) do
+        f.barButtons[#f.barButtons + 1] = private.navButton(nav, t, false)
+        f.railButtons[#f.railButtons + 1] = private.navButton(rail, t, true)
+    end
+
+    f.tabPages = {}
+    for _, kind in ipairs({ "raid", "ignore" }) do
+        local tp = CreateFrame("Frame", nil, c)
+        tp:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
+        tp:Hide()
+        LWFPages:Attach(kind, tp)
+        f.tabPages[kind] = tp
+    end
 
     f:SetScript("OnShow", function()
         private.viewer = private.viewer or me()
@@ -1271,6 +1455,7 @@ local function create()
         if private.settings then LWFWindow:ShowSettings(false) end
     end)
     private.frame = f
+    applyTab()
     return f
 end
 
@@ -1284,17 +1469,22 @@ function LWFWindow:Initialize()
         if private.frame and (path == nil or path == "window.scale") then
             private.frame:SetScale(LWFConfig:GetProfileConfig("window.scale") or 1)
         end
+        if private.frame and (path == nil or path == "general.tabs") then
+            layout()
+            updateNav()
+        end
     end)
+    LWFMessageBus.shared:RegisterRepeating("GroupChanged", scheduleRefresh)
 end
 
 ---@param on boolean
 function LWFWindow:ShowSettings(on)
     local f = private.frame or create()
     private.settings = on and true or nil
-    for _, part in ipairs(f.listParts) do part:SetShown(not on) end
+    applyTab()
     f.back:SetShown(on)
     f.title:ClearAllPoints()
-    f.title:SetPoint("LEFT", f, "TOPLEFT", on and 46 or 15, -25)
+    f.title:SetPoint("LEFT", f.content, "TOPLEFT", on and 46 or 15, -25)
     LWFSkin:SetTitle(f.title, on and "   |cff9a9a9eНастройки|r" or nil)
     LWFTrash:Hide()
     LWFMenu:Close()
@@ -1313,6 +1503,24 @@ function LWFWindow:ShowSettings(on)
         f.page:Hide()
         if f:IsShown() then self:Refresh() end
     end
+end
+
+---@param tab string
+function LWFWindow:SelectTab(tab)
+    local f = private.frame or create()
+    if private.settings then self:ShowSettings(false) end
+    private.tab = tabVisible(tab) and tab or "friends"
+    LWFMenu:Close()
+    LWFTrash:Hide()
+    f.search:ClearFocus()
+    applyTab()
+    self:Refresh()
+end
+
+---@param name string
+function LWFWindow:ShowFriend(name)
+    self:SelectTab("friends")
+    private.frame.search:SetText(name)
 end
 
 function LWFWindow:OpenSettings()

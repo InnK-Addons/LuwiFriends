@@ -25,6 +25,8 @@ local LWFServer = LWFLoader:ImportModule("LWFServer")
 local LWFWho = LWFLoader:ImportModule("LWFWho")
 ---@type LWFPresence
 local LWFPresence = LWFLoader:ImportModule("LWFPresence")
+---@type LWFIgnore
+local LWFIgnore = LWFLoader:ImportModule("LWFIgnore")
 ---@type LWFNotify
 local LWFNotify = LWFLoader:ImportModule("LWFNotify")
 ---@type LWFWindow
@@ -68,6 +70,7 @@ function LWF:OnEnable()
     start(LWFServer, "Initialize")
     start(LWFWho, "Initialize")
     start(LWFPresence, "Initialize")
+    start(LWFIgnore, "Initialize")
     start(LWFNotify, "Initialize")
     start(LWFWindow, "Initialize")
     start(LWFTrash, "Initialize")

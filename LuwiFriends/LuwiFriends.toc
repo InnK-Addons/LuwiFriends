@@ -31,12 +31,14 @@ Modules\Model\LWFStore.lua
 Modules\Model\LWFServer.lua
 Modules\Model\LWFWho.lua
 Modules\Model\LWFPresence.lua
+Modules\Model\LWFIgnore.lua
 
 # UI
 Modules\UI\LWFMenu.lua
 Modules\UI\LWFDialog.lua
 Modules\UI\LWFSettings.lua
 Modules\UI\LWFTrash.lua
+Modules\UI\LWFPages.lua
 Modules\UI\LWFWindow.lua
 Modules\UI\LWFNotify.lua
 Modules\UI\LWFUnitMenu.lua

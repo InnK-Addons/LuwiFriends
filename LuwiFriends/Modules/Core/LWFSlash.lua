@@ -15,6 +15,8 @@ local LWFWindow = LWFLoader:ImportModule("LWFWindow")
 local LWFLegacy = LWFLoader:ImportModule("LWFLegacy")
 ---@type LWFNotify
 local LWFNotify = LWFLoader:ImportModule("LWFNotify")
+---@type LWFPages
+local LWFPages = LWFLoader:ImportModule("LWFPages")
 
 function LWFSlash:RegisterCommands()
     LWF:RegisterChatCommand("lwf", function(input)
@@ -39,6 +41,8 @@ function LWFSlash:HandleCommand(input)
         LWFConfig:Open()
     elseif cmd == "add" then
         LWFWindow:OpenAdd(rest ~= "" and rest or nil)
+    elseif cmd == "ignore" then
+        LWFPages:OpenIgnoreAdd(rest ~= "" and rest or nil)
     elseif cmd == "move" then
         LWFNotify:ToggleMover()
     elseif cmd == "legacy" then
@@ -73,6 +77,7 @@ function LWFSlash:PrintHelp()
     LWF:Print(LWFLib:GetAddonVersionString())
     LWF:Print("|cff00ff00/lwf|r - открыть список друзей")
     LWF:Print("|cff00ff00/lwf add Имя|r - добавить друга")
+    LWF:Print("|cff00ff00/lwf ignore Имя|r - добавить в чёрный список")
     LWF:Print("|cff00ff00/lwf config|r - настройки")
     LWF:Print("|cff00ff00/lwf minimap|r / |cff00ff00/lwf minimap hide|r - кнопка на миникарте")
     LWF:Print("|cff00ff00/lwf move|r - передвинуть всплывашки")

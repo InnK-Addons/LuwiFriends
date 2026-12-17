@@ -17,6 +17,10 @@ function LWFConfigDefaults:Load()
                 newScope = "char",
                 serverGlobal = false,
                 replaceFriendsFrame = true,
+                tabs = "bar",
+            },
+            ignore = {
+                warnGroup = true,
             },
             presence = {
                 enabled = true,

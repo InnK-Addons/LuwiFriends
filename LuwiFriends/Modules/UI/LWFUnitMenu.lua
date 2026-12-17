@@ -131,6 +131,19 @@ function LWFUnitMenu:Invoke(value, name, online)
     if not ok then geterrorhandler()(err) end
 end
 
+---@param items table[]
+---@param char string
+---@param online boolean
+function LWFUnitMenu:AddForeign(items, char, online)
+    for _, sec in ipairs(self:ForeignSections(online)) do
+        local sub = {}
+        for _, it in ipairs(sec.items) do
+            sub[#sub + 1] = { text = it.text, onClick = function() LWFUnitMenu:Invoke(it.value, char, online) end }
+        end
+        items[#items + 1] = { text = sec.title, icon = "folder", sub = sub }
+    end
+end
+
 function LWFUnitMenu:Initialize()
     if type(UnitPopupMenus) ~= "table" or type(UnitPopupButtons) ~= "table" or type(UnitPopup_OnClick) ~= "function" then return end
     UnitPopupButtons[BUTTON] = { text = "Добавить в LuwiFriends", dist = 0 }
