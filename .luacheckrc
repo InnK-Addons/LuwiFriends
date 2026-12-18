@@ -42144,6 +42144,7 @@ globals = {
 	"ClassTrainerSkillRequirements",
 	"ClassTrainerSubSkillName",
 	"ClassTrainerTrainButtonText",
+	"GetItemLevelColor",
 }
 -- === Глобалы игрового окружения ===
 -- Общий список Sirus 3.3.5a ведётся вручную в скилле innk-dev-bridge и

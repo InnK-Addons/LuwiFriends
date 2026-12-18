@@ -39,6 +39,7 @@ Modules\UI\LWFDialog.lua
 Modules\UI\LWFSettings.lua
 Modules\UI\LWFTrash.lua
 Modules\UI\LWFPages.lua
+Modules\UI\LWFWhoPage.lua
 Modules\UI\LWFWindow.lua
 Modules\UI\LWFNotify.lua
 Modules\UI\LWFUnitMenu.lua

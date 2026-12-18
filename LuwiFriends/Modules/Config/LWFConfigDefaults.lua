@@ -22,6 +22,11 @@ function LWFConfigDefaults:Load()
             ignore = {
                 warnGroup = true,
             },
+            who = {
+                tab = false,
+                replace = true,
+                column = "zone",
+            },
             presence = {
                 enabled = true,
                 interval = 60,

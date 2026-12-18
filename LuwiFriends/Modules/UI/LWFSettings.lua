@@ -145,8 +145,23 @@ local SECTIONS = {
     },
     {
         rows = {
-            { title = "Открывать вместо окна друзей", desc = "Клавиша O и /friends открывают это окно. «Кто» остаётся стандартным", make = function(p)
+            { title = "Открывать вместо окна друзей", desc = "Клавиша O и /friends открывают это окно", make = function(p)
                 return LWFSkin:Switch(p, getter("general.replaceFriendsFrame"), set("general.replaceFriendsFrame"))
+            end },
+            { title = "Вкладка «Кто»", desc = "Поиск игроков прямо в этом окне", make = function(p)
+                return LWFSkin:Switch(p, getter("who.tab"), set("who.tab"))
+            end },
+            { title = "Открывать вместо «Кто» игры", desc = "/who, вкладка «Кто» в окне друзей и пункт «Кто» в меню открывают эту вкладку", make = function(p)
+                local s = LWFSkin:Switch(p, getter("who.replace"), set("who.replace"))
+                local refresh = s.Refresh
+                function s.Refresh()
+                    if refresh then refresh() end
+                    local on = get("who.tab") and true or false
+                    s:SetAlpha(on and 1 or .45)
+                    s:EnableMouse(on)
+                end
+                s.Refresh()
+                return s
             end },
             { title = "Кнопка у миникарты", desc = "ЛКМ - список, ПКМ - настройки", make = function(p)
                 return LWFSkin:Switch(p, function() return not LWFMinimapButton:IsHidden() end, function(v)
@@ -205,7 +220,7 @@ local SECTIONS = {
     {
         title = "Оформление",
         rows = {
-            { title = "Вкладки", desc = "Друзья, группа и ЧС - полосой под заголовком или значками сбоку", make = function(p)
+            { title = "Вкладки", desc = "Полосой под заголовком или значками сбоку", make = function(p)
                 return LWFSkin:Segment(p, { { value = "bar", text = "Сверху" }, { value = "rail", text = "Сбоку" } },
                     getter("general.tabs"), set("general.tabs"))
             end },

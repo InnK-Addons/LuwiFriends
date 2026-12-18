@@ -10,6 +10,8 @@ local LWFWindow = LWFLoader:ImportModule("LWFWindow")
 local LWFEventHandler = LWFLoader:ImportModule("LWFEventHandler")
 ---@type LWFMessageBus
 local LWFMessageBus = LWFLoader:ImportModule("LWFMessageBus")
+---@type LWFWhoPage
+local LWFWhoPage = LWFLoader:ImportModule("LWFWhoPage")
 
 local BINDINGS = { "TOGGLESOCIAL", "TOGGLEFRIENDSTAB" }
 
@@ -33,6 +35,34 @@ local function onShow()
     if not friendsTabShown() then return end
     HideUIPanel(FriendsFrame)
     LWFWindow:Toggle()
+end
+
+local function onWhoShow()
+    if private.suppress or InCombatLockdown() or not LWFWindow:WhoReplaces() then return end
+    HideUIPanel(FriendsFrame)
+    LWFWindow:ShowWho()
+end
+
+local function hookSlash()
+    local orig = SlashCmdList["WHO"]
+    if not orig then return end
+    local function who(msg, ...)
+        if not LWFWindow:WhoReplaces() then return orig(msg, ...) end
+        msg = strtrim(msg or "")
+        if msg == "" then
+            LWFWindow:ShowWho()
+            return
+        end
+        LWFWhoPage:Search(msg, true, function(list)
+            if list then LWFWindow:ShowWho(msg, list) end
+        end)
+    end
+    SlashCmdList["WHO"] = who
+    if hash_SlashCmdList then
+        for k, v in pairs(hash_SlashCmdList) do
+            if v == orig then hash_SlashCmdList[k] = who end
+        end
+    end
 end
 
 local function applyBindings()
@@ -59,6 +89,8 @@ end
 function LWFFriendsHook:Initialize()
     if not FriendsFrame then return end
     FriendsFrame:HookScript("OnShow", onShow)
+    if WhoFrame then WhoFrame:HookScript("OnShow", onWhoShow) end
+    hookSlash()
     LWFEventHandler:Subscribe("PLAYER_LOGIN", applyBindings)
     LWFEventHandler:Subscribe("UPDATE_BINDINGS", applyBindings)
     LWFEventHandler:Subscribe("PLAYER_REGEN_ENABLED", function()

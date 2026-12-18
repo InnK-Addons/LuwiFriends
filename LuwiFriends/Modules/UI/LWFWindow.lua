@@ -32,6 +32,8 @@ local LWFSettings = LWFLoader:ImportModule("LWFSettings")
 local LWFUnitMenu = LWFLoader:ImportModule("LWFUnitMenu")
 ---@type LWFPages
 local LWFPages = LWFLoader:ImportModule("LWFPages")
+---@type LWFWhoPage
+local LWFWhoPage = LWFLoader:ImportModule("LWFWhoPage")
 
 local LONG_AWAY = 60 * 86400
 local NONE = 0
@@ -53,6 +55,7 @@ local TABS = {
     { id = "friends", text = "Друзья", icon = "people" },
     { id = "raid", text = "Рейд", icon = "raid" },
     { id = "ignore", text = "ЧС", icon = "ignore" },
+    { id = "who", text = "Кто", icon = "search" },
 }
 local RAIL = 44
 local NAV = 34
@@ -332,7 +335,7 @@ local function personMenu(v)
         { text = v.title, title = true },
         { text = "Шёпот", icon = "chat", right = char ~= v.title and char or nil, onClick = function() whisper(char) end },
         { text = "Пригласить в группу", icon = "invite", onClick = function() invite(char) end },
-        { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(char) end },
+        { text = "Кто", icon = "who", onClick = function() LWFWindow:Who(char) end },
     }
     addForeign(items, char, v.online)
     items[#items + 1] = { separator = true }
@@ -388,7 +391,7 @@ local function altMenu(v, c)
         { text = c, title = true },
         { text = "Шёпот", icon = "chat", onClick = function() whisper(c) end },
         { text = "Пригласить в группу", icon = "invite", onClick = function() invite(c) end },
-        { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(c) end },
+        { text = "Кто", icon = "who", onClick = function() LWFWindow:Who(c) end },
     }
     addForeign(items, c, charStatus(c) == "online")
     if isMine() and not v.p.pseudo then
@@ -962,6 +965,7 @@ function private.finishDrag(cancel)
 end
 
 local function tabVisible(id)
+    if id == "who" then return LWFConfig:GetProfileConfig("who.tab") and true or false end
     return id ~= "raid" or LWFPages:InGroup()
 end
 
@@ -1035,7 +1039,7 @@ local function updateNav()
         local on = private.tab == b.tab
         b.on.SetShown(on)
         b.mark:SetShown(on)
-        local n = b.tab ~= "friends" and LWFPages:Count(b.tab) or 0
+        local n = (b.tab == "raid" or b.tab == "ignore") and LWFPages:Count(b.tab) or 0
         b.count:SetText(n > 0 and tostring(n) or "")
         b:ClearAllPoints()
         if rail then
@@ -1075,7 +1079,7 @@ local function applyTab()
     local f = private.frame
     local tab, set = private.tab, private.settings
     local friends = not set and tab == "friends"
-    f.add:SetShown(not set and tab ~= "raid")
+    f.add:SetShown(not set and (friends or tab == "ignore"))
     f.trash:SetShown(friends)
     f.std:SetShown(friends)
     f.gear:SetShown(not set)
@@ -1098,7 +1102,7 @@ function LWFWindow:Refresh()
     end
     updateNav()
     if private.tab ~= "friends" then
-        local left, right = LWFPages:Refresh(private.tab)
+        local left, right = (private.tab == "who" and LWFWhoPage or LWFPages):Refresh(private.tab)
         f.status:Hide()
         f.check:Hide()
         f.footLeft:ClearAllPoints()
@@ -1442,6 +1446,11 @@ local function create()
         LWFPages:Attach(kind, tp)
         f.tabPages[kind] = tp
     end
+    local wp = CreateFrame("Frame", nil, c)
+    wp:SetPoint("BOTTOMRIGHT", -1, LWFSkin:Size("footer"))
+    wp:Hide()
+    LWFWhoPage:Attach(wp)
+    f.tabPages.who = wp
 
     f:SetScript("OnShow", function()
         private.viewer = private.viewer or me()
@@ -1472,6 +1481,10 @@ function LWFWindow:Initialize()
         if private.frame and (path == nil or path == "general.tabs") then
             layout()
             updateNav()
+        end
+        if private.frame and (path == nil or path == "who.tab") and not tabVisible(private.tab) then
+            private.tab = "friends"
+            applyTab()
         end
     end)
     LWFMessageBus.shared:RegisterRepeating("GroupChanged", scheduleRefresh)
@@ -1515,6 +1528,28 @@ function LWFWindow:SelectTab(tab)
     f.search:ClearFocus()
     applyTab()
     self:Refresh()
+end
+
+---@return boolean
+function LWFWindow:WhoReplaces()
+    return LWFConfig:GetProfileConfig("who.tab") and LWFConfig:GetProfileConfig("who.replace") and true or false
+end
+
+---@param query string|nil
+---@param list table|nil
+function LWFWindow:ShowWho(query, list)
+    self:Show()
+    self:SelectTab("who")
+    if list then
+        LWFWhoPage:SetResult(query, list)
+    elseif query and query ~= "" then
+        LWFWhoPage:Search(query)
+    end
+end
+
+---@param name string
+function LWFWindow:Who(name)
+    if self:WhoReplaces() then self:ShowWho(name) else LWFWho:ShowInChat(name) end
 end
 
 ---@param name string

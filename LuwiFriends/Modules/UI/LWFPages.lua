@@ -10,8 +10,6 @@ local LWFLib = LWFLoader:ImportModule("LWFLib")
 local LWFStore = LWFLoader:ImportModule("LWFStore")
 ---@type LWFIgnore
 local LWFIgnore = LWFLoader:ImportModule("LWFIgnore")
----@type LWFWho
-local LWFWho = LWFLoader:ImportModule("LWFWho")
 ---@type LWFConfig
 local LWFConfig = LWFLoader:ImportModule("LWFConfig")
 ---@type LWFMenu
@@ -112,20 +110,26 @@ local function ignoreItem(name)
     return { text = "В чёрный список", icon = "ignore", onClick = function() LWFPages:OpenIgnoreAdd(name) end }
 end
 
+---@param items LWFMenuItem[]
+---@param name string
+function LWFPages:AddSocial(items, name)
+    items[#items + 1] = { separator = true }
+    if friendOf(name) then
+        items[#items + 1] = { text = "Показать в друзьях", icon = "people", onClick = function() LWFWindow:ShowFriend(name) end }
+    else
+        items[#items + 1] = { text = "Добавить в друзья", icon = "add", onClick = function() LWFWindow:OpenAdd(name) end }
+    end
+    items[#items + 1] = ignoreItem(name)
+end
+
 local function memberMenu(m)
     local items = {
         { text = m.name, title = true },
         { text = "Шёпот", icon = "chat", onClick = function() whisper(m.name) end },
-        { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(m.name) end },
+        { text = "Кто", icon = "who", onClick = function() LWFWindow:Who(m.name) end },
     }
     LWFUnitMenu:AddForeign(items, m.name, m.online and true or false)
-    items[#items + 1] = { separator = true }
-    if friendOf(m.name) then
-        items[#items + 1] = { text = "Показать в друзьях", icon = "people", onClick = function() LWFWindow:ShowFriend(m.name) end }
-    else
-        items[#items + 1] = { text = "Добавить в друзья", icon = "add", onClick = function() LWFWindow:OpenAdd(m.name) end }
-    end
-    items[#items + 1] = ignoreItem(m.name)
+    LWFPages:AddSocial(items, m.name)
     return items
 end
 
@@ -140,7 +144,7 @@ local function entryMenu(e)
                 onOk = function(v) LWFIgnore:SetNote(e, v.note) end,
             })
         end },
-        { text = "Кто", icon = "who", onClick = function() LWFWho:ShowInChat(e.name) end },
+        { text = "Кто", icon = "who", onClick = function() LWFWindow:Who(e.name) end },
         { text = "На всех моих персонажах", icon = "globe", check = e.owner == nil, onClick = function() LWFIgnore:SetGlobal(e, e.owner ~= nil) end },
         { separator = true },
         { text = "Убрать из ЧС", icon = "del", danger = true, onClick = function() LWFIgnore:Remove(e) end },
