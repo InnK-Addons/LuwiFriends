@@ -2,7 +2,7 @@
 ## Title: |cffc3a6ffLuwi|r|cffffffffFriends|r
 ## Notes: Список друзей без ограничения в 50 человек
 ## Author: |cfff50e5fNastyaLove|r
-## Version: 0.6.0
+## Version: 0.7.0
 ## Dependencies: !InnK-Libs
 ## SavedVariables: LWFConfigDB, LWFDataDB
 ## X-InnK: 1
