@@ -92,7 +92,16 @@ local function onSystem(msg)
     setStatus(name, "offline")
 end
 
+local function justPinged()
+    local now = GetTime()
+    for _, t in pairs(private.pending) do
+        if now - t < HIDE_WINDOW then return true end
+    end
+    return false
+end
+
 local function filter(_, _, msg)
+    if msg and msg == ERR_CHAT_WRONG_FACTION then return justPinged() end
     local name = matchNotFound(msg)
     if not name then return false end
     local t = private.pending[name] or private.answered[name]
